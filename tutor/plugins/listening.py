@@ -52,11 +52,19 @@ class ListeningPlugin:
                 }
             except (KeyError, TypeError, ValueError):
                 continue  # 跳过模型偶发漏字段/格式错的题,不连累整批
-            # 合成音频(失败/未配置 → audio 缺省,前端用 transcript 朗读兜底)
+            # 合成音频(失败/未配置 → audio 缺省,前端用 transcript 朗读兜底)。
+            # 显式记录失败原因:之前是静默 None,出问题时只能凭空猜。
             if self.tts is not None:
                 ref = self.tts.synthesize(payload["transcript"])
                 if ref is not None:
                     payload["audio"] = ref.as_payload()
+                else:
+                    import logging
+                    logging.getLogger("tutor.tts").warning(
+                        "ListeningPlugin: synthesize 返回 None — provider/storage 未就绪或失败。"
+                        " enabled=%s providers=%s",
+                        self.tts.enabled(), [p.name for p in self.tts.providers],
+                    )
             out.append(GeneratedItem(
                 skill=Skill.listening,
                 payload=payload,

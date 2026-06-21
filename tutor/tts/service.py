@@ -63,7 +63,10 @@ class TTSService:
         return f"tts/{hashlib.sha256(raw).hexdigest()}.mp3"
 
     def synthesize(self, text: str, *, voice=None, speed: float = 1.0) -> Optional[AudioRef]:
-        """合成并落地,返回 AudioRef;不可用/失败返回 None(→ 前端 Web Speech)。"""
+        """合成并落地,返回 AudioRef;不可用/失败返回 None(→ 前端 Web Speech)。
+        关键失败点都打 warning 日志:之前全是 except: continue,出问题时根本看不到原因。"""
+        import logging
+        log = logging.getLogger("tutor.tts")
         if not text or not self.enabled():
             return None
         voice = voice or self.voice
@@ -75,12 +78,20 @@ class TTSService:
             for provider in self.providers:
                 try:
                     out = provider.synthesize(text, voice=voice, speed=speed)
-                except TTSUnavailable:
-                    continue  # 降级到下一个 provider
-                except Exception:
+                except TTSUnavailable as e:
+                    log.warning("TTS provider %s 不可用,降级下一个: %s", provider.name, e)
                     continue
-                url = self.storage.put(key, out.audio, mime=out.mime)
+                except Exception as e:
+                    log.exception("TTS provider %s 抛异常: %s", provider.name, e)
+                    continue
+                try:
+                    url = self.storage.put(key, out.audio, mime=out.mime)
+                except Exception as e:
+                    log.exception("TTS storage put 失败 key=%s: %s", key, e)
+                    return None
                 return AudioRef(url=url, voice=voice, speed=speed)
-        except Exception:
+            log.warning("TTS 所有 provider 均失败,降级浏览器朗读")
+        except Exception as e:
+            log.exception("TTS 外层异常: %s", e)
             return None
-        return None  # 所有 provider 都不可用
+        return None

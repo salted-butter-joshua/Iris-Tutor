@@ -117,7 +117,14 @@ def tts(req: TTSRequest):
         chunks = [audio for _, _, audio in pipeline(req.text, voice=voice, speed=req.speed)]
         if not chunks:
             raise HTTPException(500, "Kokoro 未产出音频")
-        audio = np.concatenate(chunks) if len(chunks) > 1 else chunks[0]
+        # Kokoro 管道返回 torch.Tensor;统一转 numpy 再拼接,避免 np.concatenate
+        # 在多 chunk 路径上对 tensor 行为不稳。
+        numpy_chunks = []
+        for c in chunks:
+            if hasattr(c, "detach"):
+                c = c.detach().cpu().numpy()
+            numpy_chunks.append(np.asarray(c, dtype=np.float32))
+        audio = numpy_chunks[0] if len(numpy_chunks) == 1 else np.concatenate(numpy_chunks)
         mp3 = _audio_to_mp3(audio)
         return Response(content=mp3, media_type="audio/mpeg")
     except HTTPException:
