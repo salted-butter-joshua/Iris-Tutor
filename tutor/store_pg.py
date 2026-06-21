@@ -1,11 +1,18 @@
 """
-PostgresStore —— 实现 interfaces.Store，与 SqliteStore 方法签名一致。
+PostgresStore —— 实现 interfaces.Store,与 SqliteStore 方法签名一致。
 Docker / 生产环境通过 DATABASE_URL 启用。
+
+并发模型:**连接池**(psycopg_pool.ConnectionPool)。
+- FastAPI 同步路由跑在线程池里,会并发命中本 store;
+- psycopg3 单连接不允许并发操作,必须每次从池里借一条连接、用完归还;
+- `with self.pool.connection() as conn:` 退出时:成功则 commit,异常则 rollback;
+  无需手动 conn.commit()/rollback()。
 """
 from __future__ import annotations
 
 import json
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
@@ -13,6 +20,7 @@ from typing import Any, Optional
 import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
+from psycopg_pool import ConnectionPool
 
 _SCHEMA_PATH = Path(__file__).resolve().parent.parent / "scripts" / "init_postgres.sql"
 
@@ -25,27 +33,42 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def _j(v: Any) -> Jsonb:
+def _j(v: Any) -> Jsonb | None:
     return Jsonb(v) if v is not None else None
 
 
 class PostgresStore:
-    def __init__(self, dsn: str):
-        self.conn = psycopg.connect(dsn, row_factory=dict_row)
+    def __init__(self, dsn: str, *, min_size: int = 1, max_size: int = 10):
+        # row_factory 在 connect 期通过 kwargs 注入,池里借出的每条连接都自带 dict_row。
+        self.pool = ConnectionPool(
+            conninfo=dsn,
+            min_size=min_size,
+            max_size=max_size,
+            kwargs={"row_factory": dict_row},
+            open=True,
+        )
         self._init_schema()
+
+    @contextmanager
+    def _conn(self):
+        """从池里借一条连接;退出时 commit/rollback 自动处理。"""
+        with self.pool.connection() as conn:
+            yield conn
 
     def _init_schema(self) -> None:
         sql = _SCHEMA_PATH.read_text(encoding="utf-8")
-        with self.conn.cursor() as cur:
+        with self._conn() as conn, conn.cursor() as cur:
             cur.execute(sql)
-        self.conn.commit()
 
     def close(self) -> None:
-        self.conn.close()
+        try:
+            self.pool.close()
+        except Exception:
+            pass
 
     # ---- 用户 ----
     def ensure_user(self, handle: str) -> str:
-        with self.conn.cursor() as cur:
+        with self._conn() as conn, conn.cursor() as cur:
             cur.execute("SELECT id FROM users WHERE handle=%s", (handle,))
             row = cur.fetchone()
             if row:
@@ -56,11 +79,10 @@ class PostgresStore:
                 "VALUES(%s,%s,%s,%s,%s,%s)",
                 (uid, handle, None, "B1", Jsonb({}), _now()),
             )
-        self.conn.commit()
-        return uid
+            return uid
 
     def create_user(self, handle: str, password_hash: str) -> str:
-        with self.conn.cursor() as cur:
+        with self._conn() as conn, conn.cursor() as cur:
             cur.execute("SELECT 1 FROM users WHERE handle=%s", (handle,))
             if cur.fetchone():
                 raise ValueError("handle_taken")
@@ -70,24 +92,23 @@ class PostgresStore:
                 "VALUES(%s,%s,%s,%s,%s,%s)",
                 (uid, handle, password_hash, "B1", Jsonb({}), _now()),
             )
-        self.conn.commit()
-        return uid
+            return uid
 
     def get_user_by_handle(self, handle: str) -> Optional[dict]:
-        with self.conn.cursor() as cur:
+        with self._conn() as conn, conn.cursor() as cur:
             cur.execute("SELECT * FROM users WHERE handle=%s", (handle,))
             row = cur.fetchone()
         return dict(row) if row else None
 
     def get_user(self, user_id: str) -> Optional[dict]:
-        with self.conn.cursor() as cur:
+        with self._conn() as conn, conn.cursor() as cur:
             cur.execute("SELECT * FROM users WHERE id=%s", (user_id,))
             row = cur.fetchone()
         return dict(row) if row else None
 
     # ---- 能力 ----
     def get_ability(self, user_id: str, scope_type: str, scope_key: str) -> float:
-        with self.conn.cursor() as cur:
+        with self._conn() as conn, conn.cursor() as cur:
             cur.execute(
                 "SELECT ability FROM learner_ability WHERE user_id=%s AND scope_type=%s AND scope_key=%s",
                 (user_id, scope_type, scope_key),
@@ -96,19 +117,18 @@ class PostgresStore:
         return float(row["ability"]) if row else 0.5
 
     def set_ability(self, user_id: str, scope_type: str, scope_key: str, ability: float) -> None:
-        with self.conn.cursor() as cur:
+        with self._conn() as conn, conn.cursor() as cur:
             cur.execute(
                 "INSERT INTO learner_ability(user_id,scope_type,scope_key,ability,updated_at) "
                 "VALUES(%s,%s,%s,%s,%s) ON CONFLICT(user_id,scope_type,scope_key) "
                 "DO UPDATE SET ability=EXCLUDED.ability, updated_at=EXCLUDED.updated_at",
                 (user_id, scope_type, scope_key, ability, _now()),
             )
-        self.conn.commit()
 
     # ---- 题库 ----
     def save_item(self, item: dict) -> str:
         iid = item.get("id") or _uid()
-        with self.conn.cursor() as cur:
+        with self._conn() as conn, conn.cursor() as cur:
             cur.execute(
                 "INSERT INTO items(id,skill,difficulty,concept_code,source,payload,search_text,created_at) "
                 "VALUES(%s,%s,%s,%s,%s,%s,%s,%s)",
@@ -118,11 +138,10 @@ class PostgresStore:
                     item.get("search_text"), _now(),
                 ),
             )
-        self.conn.commit()
         return iid
 
     def get_item(self, item_id: str) -> dict:
-        with self.conn.cursor() as cur:
+        with self._conn() as conn, conn.cursor() as cur:
             cur.execute("SELECT * FROM items WHERE id=%s", (item_id,))
             row = cur.fetchone()
         d = dict(row)
@@ -164,7 +183,7 @@ class PostgresStore:
             f"INNER JOIN attempts a ON a.item_id = i.id WHERE {where} "
             f"GROUP BY i.id ORDER BY last_attempt_at DESC LIMIT %s OFFSET %s"
         )
-        with self.conn.cursor() as cur:
+        with self._conn() as conn, conn.cursor() as cur:
             cur.execute(count_sql, params)
             total = int(cur.fetchone()["cnt"])
             cur.execute(list_sql, params + [page_size, offset])
@@ -180,7 +199,7 @@ class PostgresStore:
     # ---- 作答日志(append only) ----
     def log_attempt(self, user_id: str, attempt: dict) -> str:
         aid = _uid()
-        with self.conn.cursor() as cur:
+        with self._conn() as conn, conn.cursor() as cur:
             cur.execute(
                 "INSERT INTO attempts(id,user_id,item_id,session_id,answer,is_correct,score,"
                 "latency_ms,affect_snapshot,created_at) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
@@ -191,11 +210,10 @@ class PostgresStore:
                     _j(attempt.get("affect_snapshot")), _now(),
                 ),
             )
-        self.conn.commit()
         return aid
 
     def recent_attempts(self, user_id: str, n: int) -> list[dict]:
-        with self.conn.cursor() as cur:
+        with self._conn() as conn, conn.cursor() as cur:
             cur.execute(
                 "SELECT * FROM attempts WHERE user_id=%s ORDER BY created_at DESC LIMIT %s",
                 (user_id, n),
@@ -212,7 +230,7 @@ class PostgresStore:
             nxt_dt = nxt
         else:
             nxt_dt = _now()
-        with self.conn.cursor() as cur:
+        with self._conn() as conn, conn.cursor() as cur:
             cur.execute(
                 "INSERT INTO errors(id,user_id,attempt_id,item_id,concept_code,skill,error_type,"
                 "your_answer,correct_answer,explanation_zh,box,review_count,next_review,created_at) "
@@ -224,10 +242,9 @@ class PostgresStore:
                     error.get("box", 1), error.get("review_count", 0), nxt_dt, _now(),
                 ),
             )
-        self.conn.commit()
 
     def due_errors(self, user_id: str, now: datetime, limit: int) -> list[dict]:
-        with self.conn.cursor() as cur:
+        with self._conn() as conn, conn.cursor() as cur:
             cur.execute(
                 "SELECT * FROM errors WHERE user_id=%s AND next_review<=%s ORDER BY next_review LIMIT %s",
                 (user_id, now, limit),
@@ -236,15 +253,14 @@ class PostgresStore:
         return [dict(r) for r in rows]
 
     def update_error_schedule(self, error_id: str, box: int, next_review: datetime) -> None:
-        with self.conn.cursor() as cur:
+        with self._conn() as conn, conn.cursor() as cur:
             cur.execute(
                 "UPDATE errors SET box=%s, review_count=review_count+1, next_review=%s WHERE id=%s",
                 (box, next_review, error_id),
             )
-        self.conn.commit()
 
     def all_errors(self, user_id: str) -> list[dict]:
-        with self.conn.cursor() as cur:
+        with self._conn() as conn, conn.cursor() as cur:
             cur.execute(
                 "SELECT * FROM errors WHERE user_id=%s ORDER BY created_at DESC", (user_id,),
             )
@@ -254,7 +270,7 @@ class PostgresStore:
     # ---- 会话 ----
     def save_session(self, user_id: str, session: dict) -> str:
         sid = session.get("id") or _uid()
-        with self.conn.cursor() as cur:
+        with self._conn() as conn, conn.cursor() as cur:
             cur.execute(
                 "INSERT INTO sessions(id,user_id,plan,state,affect,started_at) VALUES(%s,%s,%s,%s,%s,%s) "
                 "ON CONFLICT(id) DO UPDATE SET plan=EXCLUDED.plan, state=EXCLUDED.state, affect=EXCLUDED.affect",
@@ -263,11 +279,10 @@ class PostgresStore:
                     session.get("affect"), _now(),
                 ),
             )
-        self.conn.commit()
         return sid
 
     def load_session(self, session_id: str) -> dict:
-        with self.conn.cursor() as cur:
+        with self._conn() as conn, conn.cursor() as cur:
             cur.execute("SELECT * FROM sessions WHERE id=%s", (session_id,))
             row = cur.fetchone()
         d = dict(row)

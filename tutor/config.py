@@ -48,6 +48,9 @@ API_KEY: str | None = os.environ.get("MINIMAX_API_KEY") or os.environ.get("TUTOR
 # 本地开发默认 SQLite 文件；设置 DATABASE_URL 后自动切换 Postgres。
 DB_PATH: str = os.environ.get("TUTOR_DB", os.path.join(os.getcwd(), "tutor.db"))
 DATABASE_URL: str | None = os.environ.get("DATABASE_URL") or os.environ.get("TUTOR_DATABASE_URL")
+# Postgres 连接池(并发上限)。Uvicorn 同步路由跑在线程池里,多并发请求共用 store。
+DB_POOL_MIN: int = int(os.environ.get("TUTOR_DB_POOL_MIN", "1"))
+DB_POOL_MAX: int = int(os.environ.get("TUTOR_DB_POOL_MAX", "10"))
 
 # ---- 用户(v0 单人) ----
 DEFAULT_USER: str = os.environ.get("TUTOR_USER", "me")

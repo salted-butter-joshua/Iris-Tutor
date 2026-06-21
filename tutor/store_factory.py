@@ -23,7 +23,9 @@ def _database_url() -> str | None:
 def create_store() -> SqliteStore | PostgresStore:
     dsn = _database_url()
     if dsn:
-        return PostgresStore(dsn)
+        return PostgresStore(
+            dsn, min_size=config.DB_POOL_MIN, max_size=config.DB_POOL_MAX,
+        )
     return SqliteStore(config.DB_PATH)
 
 
