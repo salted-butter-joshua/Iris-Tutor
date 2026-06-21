@@ -134,17 +134,12 @@ Invoke-External "mkdir remote" { Ssh-Remote "mkdir -p '$RemotePath'" }
 if (Test-Path $Tarball) { Remove-Item $Tarball -Force }
 
 Invoke-External "pack tarball" {
-    & tar -czf $Tarball `
-        --exclude=web/node_modules `
-        --exclude=web/.next `
-        --exclude=.git `
-        --exclude=scripts/deploy.tgz `
-        --exclude=scripts/logs `
-        --exclude=.venv `
-        --exclude=venv `
-        --exclude=.env `
-        --exclude=deploy.env `
-        -C $Root .
+    # 经 cmd.exe 调用 tar:PS 5.1 解析 backtick 续行 + 数组 + "--" 起首参数有 bug,
+    # 用 cmd /c 单行字符串规避一切 PowerShell 解析问题。
+    # --force-local 让 GNU tar 不把 Windows 盘符 E:\... 误判为远程主机。
+    $excludes = "--exclude=web/node_modules --exclude=web/.next --exclude=.git --exclude=scripts/deploy.tgz --exclude=scripts/logs --exclude=.venv --exclude=venv --exclude=.env --exclude=.env.local --exclude=deploy.env"
+    $tarCmd = "tar --force-local -czf `"$Tarball`" $excludes -C `"$Root`" ."
+    & cmd /c $tarCmd
 }
 
 $sizeKb = [math]::Round((Get-Item $Tarball).Length / 1kb, 1)

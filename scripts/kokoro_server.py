@@ -51,8 +51,12 @@ def _warmup_pipeline() -> None:
         raise RuntimeError("Kokoro 预热未产出音频")
 
 
-def _audio_to_mp3(audio: np.ndarray, sample_rate: int = SAMPLE_RATE) -> bytes:
-    """优先 lameenc(Docker 内无 ffmpeg);本地开发可回退 ffmpeg。"""
+def _audio_to_mp3(audio, sample_rate: int = SAMPLE_RATE) -> bytes:
+    """优先 lameenc(Docker 内无 ffmpeg);本地开发可回退 ffmpeg。
+    Kokoro 管道返回 torch.Tensor;统一转 numpy 再编码。"""
+    if hasattr(audio, "detach"):  # torch.Tensor
+        audio = audio.detach().cpu().numpy()
+    audio = np.asarray(audio, dtype=np.float32)
     pcm = (np.clip(audio, -1.0, 1.0) * 32767.0).astype(np.int16)
     try:
         import lameenc  # type: ignore
@@ -61,7 +65,8 @@ def _audio_to_mp3(audio: np.ndarray, sample_rate: int = SAMPLE_RATE) -> bytes:
         enc.set_in_sample_rate(sample_rate)
         enc.set_channels(1)
         enc.set_bit_rate(128)
-        return enc.encode(pcm.tobytes()) + enc.flush()
+        # lameenc 返回 bytearray;FastAPI Response 期望 bytes,显式转一下。
+        return bytes(enc.encode(pcm.tobytes()) + enc.flush())
     except ImportError:
         buf = io.BytesIO()
         sf.write(buf, audio, sample_rate, format="WAV")
