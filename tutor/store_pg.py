@@ -1,0 +1,277 @@
+"""
+PostgresStore —— 实现 interfaces.Store，与 SqliteStore 方法签名一致。
+Docker / 生产环境通过 DATABASE_URL 启用。
+"""
+from __future__ import annotations
+
+import json
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Optional
+
+import psycopg
+from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
+
+_SCHEMA_PATH = Path(__file__).resolve().parent.parent / "scripts" / "init_postgres.sql"
+
+
+def _uid() -> str:
+    return uuid.uuid4().hex
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _j(v: Any) -> Jsonb:
+    return Jsonb(v) if v is not None else None
+
+
+class PostgresStore:
+    def __init__(self, dsn: str):
+        self.conn = psycopg.connect(dsn, row_factory=dict_row)
+        self._init_schema()
+
+    def _init_schema(self) -> None:
+        sql = _SCHEMA_PATH.read_text(encoding="utf-8")
+        with self.conn.cursor() as cur:
+            cur.execute(sql)
+        self.conn.commit()
+
+    def close(self) -> None:
+        self.conn.close()
+
+    # ---- 用户 ----
+    def ensure_user(self, handle: str) -> str:
+        with self.conn.cursor() as cur:
+            cur.execute("SELECT id FROM users WHERE handle=%s", (handle,))
+            row = cur.fetchone()
+            if row:
+                return row["id"]
+            uid = _uid()
+            cur.execute(
+                "INSERT INTO users(id,handle,password_hash,level,goals,created_at) "
+                "VALUES(%s,%s,%s,%s,%s,%s)",
+                (uid, handle, None, "B1", Jsonb({}), _now()),
+            )
+        self.conn.commit()
+        return uid
+
+    def create_user(self, handle: str, password_hash: str) -> str:
+        with self.conn.cursor() as cur:
+            cur.execute("SELECT 1 FROM users WHERE handle=%s", (handle,))
+            if cur.fetchone():
+                raise ValueError("handle_taken")
+            uid = _uid()
+            cur.execute(
+                "INSERT INTO users(id,handle,password_hash,level,goals,created_at) "
+                "VALUES(%s,%s,%s,%s,%s,%s)",
+                (uid, handle, password_hash, "B1", Jsonb({}), _now()),
+            )
+        self.conn.commit()
+        return uid
+
+    def get_user_by_handle(self, handle: str) -> Optional[dict]:
+        with self.conn.cursor() as cur:
+            cur.execute("SELECT * FROM users WHERE handle=%s", (handle,))
+            row = cur.fetchone()
+        return dict(row) if row else None
+
+    def get_user(self, user_id: str) -> Optional[dict]:
+        with self.conn.cursor() as cur:
+            cur.execute("SELECT * FROM users WHERE id=%s", (user_id,))
+            row = cur.fetchone()
+        return dict(row) if row else None
+
+    # ---- 能力 ----
+    def get_ability(self, user_id: str, scope_type: str, scope_key: str) -> float:
+        with self.conn.cursor() as cur:
+            cur.execute(
+                "SELECT ability FROM learner_ability WHERE user_id=%s AND scope_type=%s AND scope_key=%s",
+                (user_id, scope_type, scope_key),
+            )
+            row = cur.fetchone()
+        return float(row["ability"]) if row else 0.5
+
+    def set_ability(self, user_id: str, scope_type: str, scope_key: str, ability: float) -> None:
+        with self.conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO learner_ability(user_id,scope_type,scope_key,ability,updated_at) "
+                "VALUES(%s,%s,%s,%s,%s) ON CONFLICT(user_id,scope_type,scope_key) "
+                "DO UPDATE SET ability=EXCLUDED.ability, updated_at=EXCLUDED.updated_at",
+                (user_id, scope_type, scope_key, ability, _now()),
+            )
+        self.conn.commit()
+
+    # ---- 题库 ----
+    def save_item(self, item: dict) -> str:
+        iid = item.get("id") or _uid()
+        with self.conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO items(id,skill,difficulty,concept_code,source,payload,search_text,created_at) "
+                "VALUES(%s,%s,%s,%s,%s,%s,%s,%s)",
+                (
+                    iid, item["skill"], item.get("difficulty", 0.5), item.get("concept_code"),
+                    item.get("source", "generated"), Jsonb(item["payload"]),
+                    item.get("search_text"), _now(),
+                ),
+            )
+        self.conn.commit()
+        return iid
+
+    def get_item(self, item_id: str) -> dict:
+        with self.conn.cursor() as cur:
+            cur.execute("SELECT * FROM items WHERE id=%s", (item_id,))
+            row = cur.fetchone()
+        d = dict(row)
+        if isinstance(d.get("payload"), str):
+            d["payload"] = json.loads(d["payload"])
+        return d
+
+    def list_items(
+        self,
+        user_id: str,
+        *,
+        skill: Optional[str] = None,
+        concept_code: Optional[str] = None,
+        q: Optional[str] = None,
+        page: int = 1,
+        page_size: int = 20,
+    ) -> tuple[list[dict], int]:
+        page = max(1, page)
+        page_size = min(max(1, page_size), 100)
+        offset = (page - 1) * page_size
+        conditions = ["a.user_id = %s"]
+        params: list[Any] = [user_id]
+        if skill:
+            conditions.append("i.skill = %s")
+            params.append(skill)
+        if concept_code:
+            conditions.append("i.concept_code = %s")
+            params.append(concept_code)
+        if q:
+            conditions.append("i.search_text ILIKE %s")
+            params.append(f"%{q}%")
+        where = " AND ".join(conditions)
+        count_sql = (
+            f"SELECT COUNT(DISTINCT i.id) AS cnt FROM items i "
+            f"INNER JOIN attempts a ON a.item_id = i.id WHERE {where}"
+        )
+        list_sql = (
+            f"SELECT i.*, MAX(a.created_at) AS last_attempt_at FROM items i "
+            f"INNER JOIN attempts a ON a.item_id = i.id WHERE {where} "
+            f"GROUP BY i.id ORDER BY last_attempt_at DESC LIMIT %s OFFSET %s"
+        )
+        with self.conn.cursor() as cur:
+            cur.execute(count_sql, params)
+            total = int(cur.fetchone()["cnt"])
+            cur.execute(list_sql, params + [page_size, offset])
+            rows = cur.fetchall()
+        items = []
+        for row in rows:
+            d = dict(row)
+            if isinstance(d.get("payload"), str):
+                d["payload"] = json.loads(d["payload"])
+            items.append(d)
+        return items, total
+
+    # ---- 作答日志(append only) ----
+    def log_attempt(self, user_id: str, attempt: dict) -> str:
+        aid = _uid()
+        with self.conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO attempts(id,user_id,item_id,session_id,answer,is_correct,score,"
+                "latency_ms,affect_snapshot,created_at) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                (
+                    aid, user_id, attempt.get("item_id"), attempt.get("session_id"),
+                    _j(attempt.get("answer")),
+                    attempt.get("is_correct"), attempt.get("score"), attempt.get("latency_ms"),
+                    _j(attempt.get("affect_snapshot")), _now(),
+                ),
+            )
+        self.conn.commit()
+        return aid
+
+    def recent_attempts(self, user_id: str, n: int) -> list[dict]:
+        with self.conn.cursor() as cur:
+            cur.execute(
+                "SELECT * FROM attempts WHERE user_id=%s ORDER BY created_at DESC LIMIT %s",
+                (user_id, n),
+            )
+            rows = cur.fetchall()
+        return [dict(r) for r in rows]
+
+    # ---- 错题 / SRS ----
+    def upsert_error(self, user_id: str, error: dict) -> None:
+        nxt = error.get("next_review")
+        if isinstance(nxt, str):
+            nxt_dt = datetime.fromisoformat(nxt.replace("Z", "+00:00"))
+        elif isinstance(nxt, datetime):
+            nxt_dt = nxt
+        else:
+            nxt_dt = _now()
+        with self.conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO errors(id,user_id,attempt_id,item_id,concept_code,skill,error_type,"
+                "your_answer,correct_answer,explanation_zh,box,review_count,next_review,created_at) "
+                "VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                (
+                    error.get("id") or _uid(), user_id, error.get("attempt_id"), error.get("item_id"),
+                    error.get("concept_code"), error["skill"], error.get("error_type"),
+                    error.get("your_answer"), error.get("correct_answer"), error.get("explanation_zh"),
+                    error.get("box", 1), error.get("review_count", 0), nxt_dt, _now(),
+                ),
+            )
+        self.conn.commit()
+
+    def due_errors(self, user_id: str, now: datetime, limit: int) -> list[dict]:
+        with self.conn.cursor() as cur:
+            cur.execute(
+                "SELECT * FROM errors WHERE user_id=%s AND next_review<=%s ORDER BY next_review LIMIT %s",
+                (user_id, now, limit),
+            )
+            rows = cur.fetchall()
+        return [dict(r) for r in rows]
+
+    def update_error_schedule(self, error_id: str, box: int, next_review: datetime) -> None:
+        with self.conn.cursor() as cur:
+            cur.execute(
+                "UPDATE errors SET box=%s, review_count=review_count+1, next_review=%s WHERE id=%s",
+                (box, next_review, error_id),
+            )
+        self.conn.commit()
+
+    def all_errors(self, user_id: str) -> list[dict]:
+        with self.conn.cursor() as cur:
+            cur.execute(
+                "SELECT * FROM errors WHERE user_id=%s ORDER BY created_at DESC", (user_id,),
+            )
+            rows = cur.fetchall()
+        return [dict(r) for r in rows]
+
+    # ---- 会话 ----
+    def save_session(self, user_id: str, session: dict) -> str:
+        sid = session.get("id") or _uid()
+        with self.conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO sessions(id,user_id,plan,state,affect,started_at) VALUES(%s,%s,%s,%s,%s,%s) "
+                "ON CONFLICT(id) DO UPDATE SET plan=EXCLUDED.plan, state=EXCLUDED.state, affect=EXCLUDED.affect",
+                (
+                    sid, user_id, Jsonb(session.get("plan", [])), Jsonb(session.get("state", {})),
+                    session.get("affect"), _now(),
+                ),
+            )
+        self.conn.commit()
+        return sid
+
+    def load_session(self, session_id: str) -> dict:
+        with self.conn.cursor() as cur:
+            cur.execute("SELECT * FROM sessions WHERE id=%s", (session_id,))
+            row = cur.fetchone()
+        d = dict(row)
+        for key in ("plan", "state"):
+            if isinstance(d.get(key), str):
+                d[key] = json.loads(d[key])
+        return d

@@ -1,0 +1,143 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-iris}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-iris}
+      POSTGRES_DB: ${POSTGRES_DB:-iris}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-iris} -d ${POSTGRES_DB:-iris}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redisdata:/data
+    command: redis-server --appendonly yes
+
+  # 音频对象存储(听力 mp3)
+  minio:
+    image: minio/minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin123}
+    ports:
+      - "${MINIO_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - miniodata:/data
+
+  # 初始化:等 MinIO 就绪 → 建桶 → 设为匿名可读(前端 <audio> 才能直接拉取)
+  minio-init:
+    image: minio/mc
+    depends_on:
+      - minio
+    restart: "no"
+    entrypoint: >
+      /bin/sh -c "
+      until mc alias set local http://minio:9000 ${MINIO_ROOT_USER:-minioadmin} ${MINIO_ROOT_PASSWORD:-minioadmin123}; do echo 'waiting for minio...'; sleep 2; done;
+      mc mb -p local/${S3_BUCKET:-iris-audio} || true;
+      mc anonymous set download local/${S3_BUCKET:-iris-audio};
+      echo 'minio bucket ready';
+      "
+
+  # 本地 TTS(听力语音合成)。默认 CPU 即可跑;要用 RTX 2080 加速见下方 deploy 注释。
+  kokoro:
+    build:
+      context: .
+      dockerfile: Dockerfile.kokoro
+      args:
+        HF_ENDPOINT: ${HF_ENDPOINT:-https://hf-mirror.com}
+    restart: unless-stopped
+    ports:
+      - "${KOKORO_PORT:-8500}:8500"
+    environment:
+      # 国内 huggingface.co 常不可达,走镜像下载 Kokoro-82M 权重
+      HF_ENDPOINT: ${HF_ENDPOINT:-https://hf-mirror.com}
+      KOKORO_VOICE: ${KOKORO_VOICE:-af_heart}
+    volumes:
+      # 模型权重缓存:仅首次启动下载,重建容器不重复拉取
+      - kokoro_cache:/root/.cache
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import json,urllib.request; r=json.load(urllib.request.urlopen('http://127.0.0.1:8500/health', timeout=5)); exit(0 if r.get('ready') else 1)",
+        ]
+      interval: 15s
+      timeout: 10s
+      retries: 40
+      start_period: 600s
+    # 用宿主 GPU(需先装 nvidia-container-toolkit),取消注释即可:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${API_PORT:-8000}:8000"
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-iris}:${POSTGRES_PASSWORD:-iris}@postgres:5432/${POSTGRES_DB:-iris}
+      REDIS_URL: redis://redis:6379/0
+      TUTOR_CORS_ORIGINS: ${TUTOR_CORS_ORIGINS:-http://localhost:3000}
+      # 听力 TTS:走本地 Kokoro(容器内用服务名互通)
+      TUTOR_TTS_PROVIDER: kokoro
+      TUTOR_TTS_VOICE: ${KOKORO_VOICE:-af_heart}
+      TUTOR_KOKORO_URL: http://kokoro:8500/tts
+      # 音频存储:后端连 MinIO 用服务名;给浏览器的公开地址用宿主 IP
+      TUTOR_S3_ENDPOINT: http://minio:9000
+      TUTOR_S3_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
+      TUTOR_S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin123}
+      TUTOR_S3_BUCKET: ${S3_BUCKET:-iris-audio}
+      TUTOR_S3_PUBLIC_URL: ${S3_PUBLIC_URL}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      minio:
+        condition: service_started
+      kokoro:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://127.0.0.1:8000}
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    depends_on:
+      - api
+
+volumes:
+  pgdata:
+  redisdata:
+  miniodata:
+  kokoro_cache:

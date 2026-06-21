@@ -1,0 +1,45 @@
+# Kokoro 听力 TTS 微服务 —— 面向国内服务器构建优化:
+#   - apt 仅装 espeak-ng(不装 ffmpeg,省 ~66min)
+#   - pip 走清华源;mp3 用 lameenc
+#   - 模型首次启动时下载并持久化到 volume(构建期不预热,省 ~30min)
+FROM python:3.11-slim
+
+ARG HF_ENDPOINT=https://hf-mirror.com
+ARG PIP_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple
+ARG APT_MIRROR=mirrors.aliyun.com
+
+RUN if [ -f /etc/apt/sources.list.d/debian.sources ]; then \
+      sed -i "s|deb.debian.org|${APT_MIRROR}|g; s|security.debian.org|${APT_MIRROR}|g" /etc/apt/sources.list.d/debian.sources; \
+    elif [ -f /etc/apt/sources.list ]; then \
+      sed -i "s|deb.debian.org|${APT_MIRROR}|g; s|security.debian.org|${APT_MIRROR}|g" /etc/apt/sources.list; \
+    fi \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends espeak-ng ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+ENV HF_ENDPOINT=${HF_ENDPOINT} \
+    PIP_INDEX_URL=${PIP_INDEX} \
+    PIP_TRUSTED_HOST="pypi.tuna.tsinghua.edu.cn files.pythonhosted.org" \
+    KOKORO_LANG=a \
+    KOKORO_VOICE=af_heart
+
+# 分层缓存:torch 与 kokoro 依赖分开
+RUN pip install --no-cache-dir torch -i "${PIP_INDEX}"
+
+RUN pip install --no-cache-dir \
+    fastapi "uvicorn[standard]" kokoro soundfile numpy lameenc \
+    -i "${PIP_INDEX}"
+
+# misaki G2P 依赖;构建期装好,避免运行时 spacy.cli.download
+RUN pip install --no-cache-dir \
+    "https://ghfast.top/https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" \
+    || pip install --no-cache-dir \
+    "https://mirror.ghproxy.com/https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" \
+    || python -m spacy download en_core_web_sm
+
+COPY scripts/kokoro_server.py /app/kokoro_server.py
+
+EXPOSE 8500
+CMD ["python", "kokoro_server.py"]
