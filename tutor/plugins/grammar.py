@@ -32,15 +32,19 @@ class GrammarPlugin:
         )
         out: list[GeneratedItem] = []
         for it in data.get("items", []):
-            out.append(GeneratedItem(
-                skill=Skill.grammar,
-                payload={
+            try:
+                payload = {
                     "stem": it["stem"], "options": it["options"],
                     "answer": int(it["answer"]), "explanation_zh": it.get("explanation_zh", ""),
-                },
+                }
+            except (KeyError, TypeError, ValueError):
+                continue  # 跳过模型偶发漏字段/格式错的题,不连累整批
+            out.append(GeneratedItem(
+                skill=Skill.grammar,
+                payload=payload,
                 est_difficulty=req.difficulty,
                 concept_code=it.get("concept_code"),
-                search_text=self.to_search_text({"stem": it["stem"], "options": it["options"]}),
+                search_text=self.to_search_text(payload),
             ))
         return out
 

@@ -29,13 +29,16 @@ class ReadingPlugin:
         )
         out: list[GeneratedItem] = []
         for it in data.get("items", []):
-            payload = {
-                "passage": it["passage"],
-                "stem": it["stem"],
-                "options": it["options"],
-                "answer": int(it["answer"]),
-                "explanation_zh": it.get("explanation_zh", ""),
-            }
+            try:
+                payload = {
+                    "passage": it["passage"],
+                    "stem": it["stem"],
+                    "options": it["options"],
+                    "answer": int(it["answer"]),
+                    "explanation_zh": it.get("explanation_zh", ""),
+                }
+            except (KeyError, TypeError, ValueError):
+                continue  # 跳过模型偶发漏字段/格式错的题,不连累整批
             out.append(GeneratedItem(
                 skill=Skill.reading,
                 payload=payload,

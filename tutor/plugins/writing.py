@@ -63,19 +63,22 @@ class WritingPlugin:
         )
         out: list[GeneratedItem] = []
         for it in data.get("items", []):
-            payload = {
-                "stem": it["prompt"],
-                "options": [],
-                "guidance": it.get("guidance", ""),
-                "min_words": int(it.get("min_words", wmin)),
-                "target_cefr": lv.cefr,
-            }
+            try:
+                payload = {
+                    "stem": it["prompt"],
+                    "options": [],
+                    "guidance": it.get("guidance", ""),
+                    "min_words": int(it.get("min_words", wmin)),
+                    "target_cefr": lv.cefr,
+                }
+            except (KeyError, TypeError, ValueError):
+                continue  # 跳过模型偶发漏字段/格式错的题,不连累整批
             out.append(GeneratedItem(
                 skill=Skill.writing,
                 payload=payload,
                 est_difficulty=req.difficulty,
                 concept_code=it.get("concept_code"),
-                search_text=(it["prompt"] + " " + payload["guidance"]).strip(),
+                search_text=(payload["stem"] + " " + payload["guidance"]).strip(),
             ))
         return out
 

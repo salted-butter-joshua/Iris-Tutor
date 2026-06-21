@@ -42,17 +42,19 @@ class ListeningPlugin:
         )
         out: list[GeneratedItem] = []
         for it in data.get("items", []):
-            transcript = it["transcript"]
-            payload = {
-                "transcript": transcript,
-                "stem": it["stem"],
-                "options": it["options"],
-                "answer": int(it["answer"]),
-                "explanation_zh": it.get("explanation_zh", ""),
-            }
+            try:
+                payload = {
+                    "transcript": it["transcript"],
+                    "stem": it["stem"],
+                    "options": it["options"],
+                    "answer": int(it["answer"]),
+                    "explanation_zh": it.get("explanation_zh", ""),
+                }
+            except (KeyError, TypeError, ValueError):
+                continue  # 跳过模型偶发漏字段/格式错的题,不连累整批
             # 合成音频(失败/未配置 → audio 缺省,前端用 transcript 朗读兜底)
             if self.tts is not None:
-                ref = self.tts.synthesize(transcript)
+                ref = self.tts.synthesize(payload["transcript"])
                 if ref is not None:
                     payload["audio"] = ref.as_payload()
             out.append(GeneratedItem(

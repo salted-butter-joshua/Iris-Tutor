@@ -7,9 +7,11 @@ import os
 
 
 def _load_dotenv() -> None:
-    """本机(非容器)运行时,从项目根 .env 读取配置。
+    """本机(非容器)运行时,从项目根 .env.local 读取配置。
+    注意:只读 .env.local,不读 .env —— .env 是 docker compose 专用,里面是容器
+    服务名地址(postgres/minio/kokoro),本机加载会连不上。本机用 .env.local(127.0.0.1)。
     用 setdefault:不覆盖已显式设置的环境变量(容器里 compose 注入的优先)。"""
-    path = os.path.join(os.getcwd(), ".env")
+    path = os.path.join(os.getcwd(), ".env.local")
     if not os.path.exists(path):
         return
     try:

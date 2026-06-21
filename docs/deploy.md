@@ -59,6 +59,18 @@ Kokoro 不可用 → 前端 Web Speech 朗读;MinIO 不可用 → 无 audio.url,
 听力功能永不因 TTS/存储故障而出不了题。
 
 ## 本机(非容器)调试
-后端会自动读项目根 `.env`。把 `.env` 里"本机调试 TTS"那段注释取消(指向
-`127.0.0.1:9000` / `127.0.0.1:8500`),并 `pip install -r requirements.txt`(含 boto3),
-单独 `python scripts/kokoro_server.py` 起 Kokoro 即可。
+`.env` 是容器专用(地址是服务名 postgres/minio/kokoro),**本机不要用它**,
+否则会去连不存在的 `postgres` 主机。本机改建项目根 `.env.local`(已 gitignore),
+用 `127.0.0.1` 地址,后端启动时自动读取。例如:
+
+```
+# 留空/不设 DATABASE_URL 则用 SQLite
+TUTOR_TTS_PROVIDER=kokoro
+TUTOR_KOKORO_URL=http://127.0.0.1:8500/tts
+TUTOR_S3_ENDPOINT=http://127.0.0.1:9000
+TUTOR_S3_ACCESS_KEY=minioadmin
+TUTOR_S3_SECRET_KEY=minioadmin123
+TUTOR_S3_BUCKET=iris-audio
+TUTOR_S3_PUBLIC_URL=http://127.0.0.1:9000/iris-audio
+```
+再 `pip install -r requirements.txt`(含 boto3)、`python scripts/kokoro_server.py` 起本地 Kokoro。
