@@ -53,6 +53,7 @@ export function QuestionCard({
           key={question.item_id}
           src={question.payload.audio?.url}
           transcript={question.payload.transcript}
+          allowTranscriptToggle={!submitted}
         />
       )}
       <Card>

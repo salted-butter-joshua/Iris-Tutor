@@ -71,6 +71,20 @@ CREATE TABLE IF NOT EXISTS sessions (
 CREATE INDEX IF NOT EXISTS idx_attempts_user ON attempts (user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_errors_due ON errors (user_id, next_review);
 CREATE INDEX IF NOT EXISTS idx_items_skill ON items (skill, difficulty);
+CREATE TABLE IF NOT EXISTS word_cache (
+  word TEXT PRIMARY KEY, data TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS user_words (
+  id TEXT PRIMARY KEY, user_id TEXT NOT NULL, word TEXT NOT NULL,
+  definition TEXT NOT NULL, source TEXT, context TEXT,
+  box INTEGER NOT NULL DEFAULT 1, review_count INTEGER NOT NULL DEFAULT 0,
+  next_review TEXT NOT NULL, created_at TEXT NOT NULL,
+  UNIQUE(user_id, word)
+);
+CREATE INDEX IF NOT EXISTS idx_user_words_due ON user_words (user_id, next_review);
+CREATE TABLE IF NOT EXISTS speech_cache (
+  cache_key TEXT PRIMARY KEY, data TEXT NOT NULL, updated_at TEXT NOT NULL
+);
 """
 
 
@@ -95,6 +109,14 @@ class SqliteStore:
         cols = {r[1] for r in self.conn.execute("PRAGMA table_info(users)").fetchall()}
         if "password_hash" not in cols:
             self.conn.execute("ALTER TABLE users ADD COLUMN password_hash TEXT")
+        attempt_cols = {r[1] for r in self.conn.execute("PRAGMA table_info(attempts)").fetchall()}
+        if "feedback" not in attempt_cols:
+            self.conn.execute("ALTER TABLE attempts ADD COLUMN feedback TEXT")
+        self.conn.executescript("""
+        CREATE TABLE IF NOT EXISTS speech_cache (
+          cache_key TEXT PRIMARY KEY, data TEXT NOT NULL, updated_at TEXT NOT NULL
+        );
+        """)
 
     def close(self) -> None:
         with self._lock:
@@ -225,11 +247,12 @@ class SqliteStore:
         aid = _uid()
         self.conn.execute(
             "INSERT INTO attempts(id,user_id,item_id,session_id,answer,is_correct,score,"
-            "latency_ms,affect_snapshot,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
+            "latency_ms,affect_snapshot,feedback,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
             (aid, user_id, attempt.get("item_id"), attempt.get("session_id"),
              json.dumps(attempt.get("answer"), ensure_ascii=False),
              attempt.get("is_correct"), attempt.get("score"), attempt.get("latency_ms"),
              json.dumps(attempt.get("affect_snapshot")) if attempt.get("affect_snapshot") else None,
+             json.dumps(attempt.get("feedback"), ensure_ascii=False) if attempt.get("feedback") else None,
              _now()))
         self.conn.commit()
         return aid
@@ -294,3 +317,155 @@ class SqliteStore:
         d["plan"] = json.loads(d["plan"])
         d["state"] = json.loads(d["state"])
         return d
+
+    @_locked
+    def writing_attempt_stats(self, user_id: str) -> dict:
+        row = self.conn.execute(
+            "SELECT COUNT(*) AS cnt, AVG(a.score) AS avg_score "
+            "FROM attempts a JOIN items i ON a.item_id = i.id "
+            "WHERE a.user_id = ? AND i.skill = 'writing' AND a.score IS NOT NULL",
+            (user_id,),
+        ).fetchone()
+        cnt = int(row["cnt"] or 0)
+        avg = float(row["avg_score"] or 0.0)
+        return {"count": cnt, "avg_score": round(avg * 100, 1) if cnt else 0.0}
+
+    @_locked
+    def list_writing_attempts(
+        self, user_id: str, *, page: int = 1, page_size: int = 20,
+    ) -> tuple[list[dict], int]:
+        page = max(1, page)
+        page_size = min(max(1, page_size), 100)
+        offset = (page - 1) * page_size
+        total = int(self.conn.execute(
+            "SELECT COUNT(*) AS cnt FROM attempts a JOIN items i ON a.item_id = i.id "
+            "WHERE a.user_id = ? AND i.skill = 'writing'",
+            (user_id,),
+        ).fetchone()["cnt"])
+        rows = self.conn.execute(
+            "SELECT a.*, i.payload AS item_payload, i.concept_code "
+            "FROM attempts a JOIN items i ON a.item_id = i.id "
+            "WHERE a.user_id = ? AND i.skill = 'writing' "
+            "ORDER BY a.created_at DESC LIMIT ? OFFSET ?",
+            (user_id, page_size, offset),
+        ).fetchall()
+        out = []
+        for row in rows:
+            d = dict(row)
+            d["item_payload"] = json.loads(d.pop("item_payload"))
+            if d.get("answer"):
+                try:
+                    d["answer"] = json.loads(d["answer"])
+                except (TypeError, json.JSONDecodeError):
+                    pass
+            if d.get("feedback"):
+                try:
+                    d["feedback"] = json.loads(d["feedback"])
+                except (TypeError, json.JSONDecodeError):
+                    pass
+            out.append(d)
+        return out, total
+
+    @_locked
+    def get_word_cache(self, word: str) -> Optional[dict]:
+        row = self.conn.execute(
+            "SELECT data FROM word_cache WHERE word=?", (word.lower(),),
+        ).fetchone()
+        return json.loads(row["data"]) if row else None
+
+    @_locked
+    def save_word_cache(self, word: str, data: dict) -> None:
+        self.conn.execute(
+            "INSERT INTO word_cache(word, data, updated_at) VALUES(?,?,?) "
+            "ON CONFLICT(word) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at",
+            (word.lower(), json.dumps(data, ensure_ascii=False), _now()),
+        )
+        self.conn.commit()
+
+    @_locked
+    def add_user_word(self, user_id: str, word: dict) -> str:
+        wid = word.get("id") or _uid()
+        self.conn.execute(
+            "INSERT INTO user_words(id,user_id,word,definition,source,context,box,"
+            "review_count,next_review,created_at) VALUES(?,?,?,?,?,?,?,?,?,?) "
+            "ON CONFLICT(user_id, word) DO UPDATE SET "
+            "definition=excluded.definition, source=excluded.source, context=excluded.context",
+            (
+                wid, user_id, word["word"].lower(),
+                json.dumps(word["definition"], ensure_ascii=False),
+                word.get("source"), word.get("context"), word.get("box", 1),
+                word.get("review_count", 0), word.get("next_review") or _now(), _now(),
+            ),
+        )
+        self.conn.commit()
+        return wid
+
+    @_locked
+    def list_user_words(self, user_id: str, *, limit: int = 200) -> list[dict]:
+        rows = self.conn.execute(
+            "SELECT * FROM user_words WHERE user_id=? ORDER BY created_at DESC LIMIT ?",
+            (user_id, limit),
+        ).fetchall()
+        out = []
+        for row in rows:
+            d = dict(row)
+            d["definition"] = json.loads(d["definition"])
+            out.append(d)
+        return out
+
+    @_locked
+    def due_user_words(self, user_id: str, now: datetime, limit: int) -> list[dict]:
+        rows = self.conn.execute(
+            "SELECT * FROM user_words WHERE user_id=? AND next_review<=? ORDER BY next_review LIMIT ?",
+            (user_id, now.isoformat(), limit),
+        ).fetchall()
+        out = []
+        for row in rows:
+            d = dict(row)
+            d["definition"] = json.loads(d["definition"])
+            out.append(d)
+        return out
+
+    @_locked
+    def update_user_word_schedule(self, word_id: str, box: int, next_review: datetime) -> None:
+        self.conn.execute(
+            "UPDATE user_words SET box=?, review_count=review_count+1, next_review=? WHERE id=?",
+            (box, next_review.isoformat(), word_id),
+        )
+        self.conn.commit()
+
+    @_locked
+    def delete_user_word(self, user_id: str, word_id: str) -> bool:
+        cur = self.conn.execute(
+            "DELETE FROM user_words WHERE id=? AND user_id=?", (word_id, user_id),
+        )
+        self.conn.commit()
+        return cur.rowcount > 0
+
+    @_locked
+    def vocab_stats(self, user_id: str) -> dict:
+        now = _now()
+        total = int(self.conn.execute(
+            "SELECT COUNT(*) AS cnt FROM user_words WHERE user_id=?", (user_id,),
+        ).fetchone()["cnt"])
+        due = int(self.conn.execute(
+            "SELECT COUNT(*) AS cnt FROM user_words WHERE user_id=? AND next_review<=?",
+            (user_id, now),
+        ).fetchone()["cnt"])
+        return {"total": total, "due": due}
+
+    @_locked
+    def get_speech_cache(self, key: str) -> Optional[dict]:
+        row = self.conn.execute(
+            "SELECT data FROM speech_cache WHERE cache_key=?", (key,),
+        ).fetchone()
+        return json.loads(row["data"]) if row else None
+
+    @_locked
+    def save_speech_cache(self, key: str, data: dict) -> None:
+        self.conn.execute(
+            "INSERT INTO speech_cache(cache_key, data, updated_at) VALUES(?,?,?) "
+            "ON CONFLICT(cache_key) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at",
+            (key, json.dumps(data, ensure_ascii=False), _now()),
+        )
+        self.conn.commit()

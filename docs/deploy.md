@@ -74,3 +74,22 @@ TUTOR_S3_BUCKET=iris-audio
 TUTOR_S3_PUBLIC_URL=http://127.0.0.1:9000/iris-audio
 ```
 再 `pip install -r requirements.txt`(含 boto3)、`python scripts/kokoro_server.py` 起本地 Kokoro。
+
+## 口语 STT / 发音评分(可选)
+
+与 TTS 对称,支持三层降级:
+
+| 层级 | 环境变量 | 说明 |
+|------|----------|------|
+| Voicebox | `TUTOR_VOICEBOX_URL=http://127.0.0.1:17493` | 本地 [Voicebox](https://github.com/jamiepine/voicebox) Whisper STT |
+| Whisper 微服务 | `TUTOR_WHISPER_URL=http://127.0.0.1:8600` | `python scripts/whisper_server.py` |
+| 浏览器 | (默认) | Web Speech API,无需服务端 |
+
+发音评分:
+
+| 层级 | 环境变量 | 说明 |
+|------|----------|------|
+| Echoic | `TUTOR_ECHOIC_URL=http://127.0.0.1:8787` | 自托管 [Echoic](https://github.com/xialeistudio/echoic) |
+| 启发式 | (Echoic 未配置时) | STT 转写 vs 参考句词级对齐 |
+
+STT/评分结果缓存在 `speech_cache` 表(与 `word_cache` 类似)。

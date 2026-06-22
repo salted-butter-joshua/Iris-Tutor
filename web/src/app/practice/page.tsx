@@ -7,7 +7,7 @@ import { AppShell } from "@/components/AppShell";
 import { SkillHubCard } from "@/components/SkillHubCard";
 import { useAuth } from "@/lib/auth";
 import { api, Stats } from "@/lib/api";
-import { PRACTICE_SKILLS, PracticeSkillId } from "@/lib/skills";
+import { PRACTICE_SKILLS, PracticeSkillId, PRONUNCIATION_HUB, VOCAB_HUB } from "@/lib/skills";
 
 function abilityFor(stats: Stats | null, id: PracticeSkillId): number | undefined {
   if (!stats) return undefined;
@@ -54,6 +54,17 @@ export default function PracticeHubPage() {
             ability={abilityFor(stats, skill.id)}
           />
         ))}
+        <SkillHubCard
+          skill={VOCAB_HUB}
+          badgeText={
+            stats && stats.vocab_due > 0
+              ? `${stats.vocab_due} 词待复习`
+              : stats && stats.wordbook_count > 0
+                ? `${stats.wordbook_count} 词`
+                : "查词 · 复习"
+          }
+        />
+        <SkillHubCard skill={PRONUNCIATION_HUB} badgeText="跟读评分" />
       </div>
     </AppShell>
   );

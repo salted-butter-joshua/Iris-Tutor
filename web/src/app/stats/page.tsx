@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { BookOpen, CheckCircle, RefreshCw, Target } from "lucide-react";
+import { BookOpen, CheckCircle, PenLine, RefreshCw, Target, BookMarked } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { StatCard } from "@/components/StatCard";
 import { useAuth } from "@/lib/auth";
@@ -44,6 +44,31 @@ export default function StatsPage() {
               suffix="%"
               icon={Target}
               accent="text-amber-600"
+            />
+            <StatCard
+              label="写作篇数"
+              value={stats.writing_answered}
+              icon={PenLine}
+              accent="text-violet-600"
+            />
+            <StatCard
+              label="写作均分"
+              value={stats.writing_avg_score}
+              suffix=""
+              icon={PenLine}
+              accent="text-violet-600"
+            />
+            <StatCard
+              label="生词本"
+              value={stats.wordbook_count}
+              icon={BookMarked}
+              accent="text-rose-600"
+            />
+            <StatCard
+              label="词汇待复习"
+              value={stats.vocab_due}
+              icon={RefreshCw}
+              accent="text-rose-500"
             />
             <StatCard
               label="错题本"
@@ -99,7 +124,7 @@ export default function StatsPage() {
           </div>
 
           <p className="text-sm text-stone-500">
-            待复习 {stats.errors_due} 条 · 语法能力 {stats.ability_grammar.toFixed(2)}
+            待复习错题 {stats.errors_due} 条 · 词汇 {stats.vocab_due} 词 · 写作均分 {stats.writing_avg_score}
           </p>
         </div>
       ) : (

@@ -61,6 +61,24 @@ class ErrorDetail(BaseModel):
     concept_code: Optional[str] = None
 
 
+class KeyWordDetail(BaseModel):
+    """写作批改或词汇模块使用的重点词。"""
+    word: str
+    pos: str = ""
+    definition: str = ""
+    example: str = ""
+
+
+class WordDefinition(BaseModel):
+    """查词 API 归一化结果。"""
+    word: str
+    phonetic: str = ""
+    pos: str = ""
+    definition: str = ""
+    example: str = ""
+    audio_url: Optional[str] = None
+
+
 class GradeRequest(BaseModel):
     skill: Skill
     item_payload: dict
@@ -73,6 +91,8 @@ class GradeResult(BaseModel):
     score: Optional[float] = None
     comment_zh: str = ""
     errors: list[ErrorDetail] = Field(default_factory=list)
+    transcript: Optional[str] = None          # 听力提交后下发原文
+    key_words: list[KeyWordDetail] = Field(default_factory=list)
 
 
 # ---------- 对话 ----------

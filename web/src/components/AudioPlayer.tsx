@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Play, Square, RotateCcw, Gauge } from "lucide-react";
+import { Play, Square, RotateCcw, Gauge, Eye, EyeOff } from "lucide-react";
+import { SelectableText } from "./SelectableText";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
 
@@ -10,25 +11,38 @@ function resolveUrl(u: string): string {
 }
 
 /**
- * 听力播放器。两条路:
- *  1) 有录音 url → 标准 <audio>(全平台兼容,可变速、重听)
- *  2) 无录音(降级)→ Web Speech 朗读 transcript(音质随设备,救急)
- * 不显示听力原文(避免剧透),仅作答后在反馈区展示。
+ * 听力播放器。
+ *  1) 有录音 url → <audio> 播放
+ *  2) 无录音 → Web Speech 朗读 transcript
+ *  3) 有 transcript 时可「显示/隐藏原文」(默认隐藏,题干/选项仍为英文)
  */
-export function AudioPlayer({ src, transcript }: { src?: string; transcript?: string }) {
+export function AudioPlayer({
+  src,
+  transcript,
+  allowTranscriptToggle = true,
+}: {
+  src?: string;
+  transcript?: string;
+  /** 提交后由外部 TranscriptPanel 展示时可关闭播放器内切换 */
+  allowTranscriptToggle?: boolean;
+}) {
   const url = src ? resolveUrl(src) : undefined;
   const usingTTS = !url && !!transcript;
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const utterRef = useRef<SpeechSynthesisUtterance | null>(null); // 保持引用,防 Chrome 静默
+  const utterRef = useRef<SpeechSynthesisUtterance | null>(null);
   const [speed, setSpeed] = useState(1);
   const [playing, setPlaying] = useState(false);
   const [ttsError, setTtsError] = useState("");
+  const [showTranscript, setShowTranscript] = useState(false);
+
+  useEffect(() => {
+    setShowTranscript(false);
+  }, [url, transcript]);
 
   useEffect(() => {
     if (audioRef.current) audioRef.current.playbackRate = speed;
   }, [speed, url]);
 
-  // 预热语音列表(部分浏览器首次 getVoices() 为空,需等 onvoiceschanged),并在卸载时停朗读
   useEffect(() => {
     if (typeof window === "undefined" || !window.speechSynthesis) return;
     const synth = window.speechSynthesis;
@@ -77,8 +91,8 @@ export function AudioPlayer({ src, transcript }: { src?: string; transcript?: st
         setPlaying(false);
         setTtsError("语音朗读失败,可改用云端/本地录音");
       };
-      utterRef.current = u; // 防止被 GC 导致 speak 静默无声
-      synth.resume(); // 某些浏览器处于 paused 状态时需先 resume
+      utterRef.current = u;
+      synth.resume();
       synth.speak(u);
     },
     [transcript],
@@ -114,11 +128,14 @@ export function AudioPlayer({ src, transcript }: { src?: string; transcript?: st
     else if (audioRef.current) audioRef.current.playbackRate = next;
   };
 
+  const canToggleTranscript =
+    allowTranscriptToggle && !!transcript && !!url;
+
   if (!url && !transcript) return null;
 
   return (
     <div className="rounded-2xl border border-sky-100 bg-sky-50 p-4">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={onPrimary}
@@ -147,11 +164,45 @@ export function AudioPlayer({ src, transcript }: { src?: string; transcript?: st
           <Gauge className="h-4 w-4" />
           {speed === 1 ? "正常" : "慢速 0.75×"}
         </button>
+        {canToggleTranscript && (
+          <button
+            type="button"
+            onClick={() => setShowTranscript((v) => !v)}
+            className={`flex items-center gap-1 rounded-xl border px-3 py-2 text-sm font-medium transition-colors ${
+              showTranscript
+                ? "border-sky-600 bg-sky-600 text-white"
+                : "border-sky-200 bg-white text-sky-700 hover:bg-sky-100"
+            }`}
+          >
+            {showTranscript ? (
+              <>
+                <EyeOff className="h-4 w-4" />
+                隐藏原文
+              </>
+            ) : (
+              <>
+                <Eye className="h-4 w-4" />
+                显示原文
+              </>
+            )}
+          </button>
+        )}
       </div>
       <p className="mt-2 text-xs text-sky-700/70">
-        听录音作答,可重听或放慢{usingTTS ? "(当前为浏览器朗读,接入云端后音质更佳)" : ""}
+        听录音作答,可重听或放慢
+        {canToggleTranscript ? " · 需要时可查看听力原文" : ""}
+        {usingTTS ? "(当前为浏览器朗读,接入云端后音质更佳)" : ""}
       </p>
       {ttsError && <p className="mt-1 text-xs text-red-600">{ttsError}</p>}
+      {showTranscript && transcript && (
+        <div className="mt-3 rounded-xl border border-sky-200/80 bg-white/90 p-3">
+          <p className="mb-1 text-xs font-medium text-sky-800/60">听力原文</p>
+          <div className="text-sm leading-relaxed text-stone-800">
+            <SelectableText text={transcript} source="listening" />
+          </div>
+          <p className="mt-2 text-xs text-stone-400">点击单词可查释义</p>
+        </div>
+      )}
       {url && (
         <audio
           ref={audioRef}

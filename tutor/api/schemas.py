@@ -82,12 +82,21 @@ class ErrorOut(BaseModel):
     note_zh: str = ""
 
 
+class KeyWordOut(BaseModel):
+    word: str
+    pos: str = ""
+    definition: str = ""
+    example: str = ""
+
+
 class GradeOut(BaseModel):
     is_correct: Optional[bool]
     score: Optional[float] = None
     comment_zh: str = ""
     errors: list[ErrorOut] = Field(default_factory=list)
     correct_index: Optional[int] = None
+    transcript: Optional[str] = None
+    key_words: list[KeyWordOut] = Field(default_factory=list)
 
 
 class PracticeAnswerResponse(BaseModel):
@@ -136,6 +145,10 @@ class StatsOut(BaseModel):
     errors_total: int
     errors_due: int
     mastered: int
+    writing_answered: int = 0
+    writing_avg_score: float = 0.0
+    vocab_due: int = 0
+    wordbook_count: int = 0
     ability_grammar: float = 0.5
     ability_listening: float = 0.5
     ability_speaking: float = 0.5
@@ -157,3 +170,93 @@ class ItemListResponse(BaseModel):
     total: int
     page: int
     page_size: int
+
+
+class WordLookupOut(BaseModel):
+    word: str
+    phonetic: str = ""
+    pos: str = ""
+    definition: str = ""
+    example: str = ""
+    audio_url: Optional[str] = None
+
+
+class VocabAddRequest(BaseModel):
+    word: str = Field(min_length=1, max_length=64)
+    source: Optional[str] = None
+    context: Optional[str] = None
+
+
+class VocabWordbookItemOut(BaseModel):
+    id: str
+    word: str
+    definition: str = ""
+    pos: str = ""
+    phonetic: str = ""
+    source: Optional[str] = None
+    context: Optional[str] = None
+    box: int = 1
+    created_at: str
+
+
+class VocabReviewItemOut(BaseModel):
+    id: str
+    word: str
+    definition: str = ""
+    pos: str = ""
+    phonetic: str = ""
+    example: str = ""
+    box: int = 1
+
+
+class VocabReviewSubmitRequest(BaseModel):
+    remembered: bool
+
+
+class WritingAttemptOut(BaseModel):
+    id: str
+    item_id: str
+    prompt: str
+    guidance: Optional[str] = None
+    answer: str
+    score: Optional[float] = None
+    comment_zh: str = ""
+    key_words: list[KeyWordOut] = Field(default_factory=list)
+    created_at: str
+
+
+class WritingHistoryResponse(BaseModel):
+    items: list[WritingAttemptOut]
+    total: int
+    page: int
+    page_size: int
+
+
+class TranscriptOut(BaseModel):
+    text: str
+    provider: str
+    language: str = "en"
+
+
+class WordScoreOut(BaseModel):
+    word: str
+    score: float
+    issue: str = "ok"
+
+
+class PronunciationOut(BaseModel):
+    overall: float
+    transcript: str = ""
+    reference: str = ""
+    provider: str = ""
+    words: list[WordScoreOut] = Field(default_factory=list)
+
+
+class SpeechCapabilitiesOut(BaseModel):
+    stt_server: bool = False
+    pronunciation_server: bool = False
+
+
+class TranslateOut(BaseModel):
+    translation: str
+    source: str

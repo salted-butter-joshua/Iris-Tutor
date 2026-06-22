@@ -2,15 +2,24 @@
 
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
-import { PracticeSkillMeta } from "@/lib/skills";
+import { PracticeSkillMeta, HubCardMeta } from "@/lib/skills";
 
-export function SkillHubCard({ skill, ability }: { skill: PracticeSkillMeta; ability?: number }) {
+export function SkillHubCard({
+  skill,
+  ability,
+  badgeText,
+}: {
+  skill: HubCardMeta;
+  ability?: number;
+  badgeText?: string;
+}) {
   const badge =
-    skill.status === "available"
+    badgeText ??
+    (skill.status === "available"
       ? "可练习"
       : skill.status === "chat"
         ? "去对话"
-        : "即将上线";
+        : "即将上线");
 
   const inner = (
     <div

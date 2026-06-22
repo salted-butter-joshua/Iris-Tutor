@@ -34,3 +34,7 @@ npm run screenshots
 | `review.png` | 错题复习 |
 | `stats.png` | 学习统计 |
 | `library.png` | 题库检索 |
+| `vocabulary.png` | 词汇 / 生词本 |
+| `practice-speaking.png` | 口语练习 + 转述 |
+| `practice-pronunciation.png` | 发音实验室 |
+| `settings.png` | 设置（麦克风隐私 / 转述） |

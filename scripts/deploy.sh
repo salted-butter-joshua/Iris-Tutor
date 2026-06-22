@@ -30,6 +30,9 @@ docker compose --env-file .env build kokoro
 echo "==> 构建 api..."
 docker compose --env-file .env build api
 
+echo "==> 构建 web..."
+docker compose --env-file .env build web
+
 echo "==> 启动全栈..."
 docker compose --env-file .env up -d
 

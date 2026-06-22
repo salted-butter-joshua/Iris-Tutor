@@ -20,6 +20,29 @@ export function FeedbackPanel({ result }: { result: GradeResult }) {
           </span>
         </div>
         {result.comment_zh && <p className="mt-2 text-sm text-stone-600">{result.comment_zh}</p>}
+        {result.key_words && result.key_words.length > 0 && (
+          <div className="mt-4">
+            <p className="mb-2 text-xs font-medium uppercase tracking-wide text-stone-400">
+              本题词汇
+            </p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {result.key_words.map((kw, i) => (
+                <div key={i} className="rounded-lg bg-white/80 p-3 text-sm">
+                  <p className="font-medium text-stone-800">
+                    {kw.word}
+                    {kw.pos && (
+                      <span className="ml-2 text-xs font-normal text-stone-400">{kw.pos}</span>
+                    )}
+                  </p>
+                  <p className="mt-1 text-stone-600">{kw.definition}</p>
+                  {kw.example && (
+                    <p className="mt-1 text-xs italic text-stone-500">{kw.example}</p>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
         {result.errors.length > 0 && (
           <p className="mt-4 mb-1 text-xs font-medium uppercase tracking-wide text-stone-400">
             修改建议

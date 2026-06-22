@@ -202,12 +202,12 @@ class PostgresStore:
         with self._conn() as conn, conn.cursor() as cur:
             cur.execute(
                 "INSERT INTO attempts(id,user_id,item_id,session_id,answer,is_correct,score,"
-                "latency_ms,affect_snapshot,created_at) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                "latency_ms,affect_snapshot,feedback,created_at) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                 (
                     aid, user_id, attempt.get("item_id"), attempt.get("session_id"),
                     _j(attempt.get("answer")),
                     attempt.get("is_correct"), attempt.get("score"), attempt.get("latency_ms"),
-                    _j(attempt.get("affect_snapshot")), _now(),
+                    _j(attempt.get("affect_snapshot")), _j(attempt.get("feedback")), _now(),
                 ),
             )
         return aid
@@ -290,3 +290,159 @@ class PostgresStore:
             if isinstance(d.get(key), str):
                 d[key] = json.loads(d[key])
         return d
+
+    # ---- 写作档案 ----
+    def writing_attempt_stats(self, user_id: str) -> dict:
+        with self._conn() as conn, conn.cursor() as cur:
+            cur.execute(
+                "SELECT COUNT(*) AS cnt, AVG(a.score) AS avg_score "
+                "FROM attempts a JOIN items i ON a.item_id = i.id "
+                "WHERE a.user_id = %s AND i.skill = 'writing' AND a.score IS NOT NULL",
+                (user_id,),
+            )
+            row = cur.fetchone()
+        cnt = int(row["cnt"] or 0)
+        avg = float(row["avg_score"] or 0.0)
+        return {"count": cnt, "avg_score": round(avg * 100, 1) if cnt else 0.0}
+
+    def list_writing_attempts(
+        self, user_id: str, *, page: int = 1, page_size: int = 20,
+    ) -> tuple[list[dict], int]:
+        page = max(1, page)
+        page_size = min(max(1, page_size), 100)
+        offset = (page - 1) * page_size
+        with self._conn() as conn, conn.cursor() as cur:
+            cur.execute(
+                "SELECT COUNT(*) AS cnt FROM attempts a JOIN items i ON a.item_id = i.id "
+                "WHERE a.user_id = %s AND i.skill = 'writing'",
+                (user_id,),
+            )
+            total = int(cur.fetchone()["cnt"])
+            cur.execute(
+                "SELECT a.*, i.payload AS item_payload, i.concept_code "
+                "FROM attempts a JOIN items i ON a.item_id = i.id "
+                "WHERE a.user_id = %s AND i.skill = 'writing' "
+                "ORDER BY a.created_at DESC LIMIT %s OFFSET %s",
+                (user_id, page_size, offset),
+            )
+            rows = cur.fetchall()
+        out = []
+        for row in rows:
+            d = dict(row)
+            payload = d.pop("item_payload", {})
+            if isinstance(payload, str):
+                payload = json.loads(payload)
+            d["item_payload"] = payload
+            if isinstance(d.get("answer"), str):
+                try:
+                    d["answer"] = json.loads(d["answer"])
+                except json.JSONDecodeError:
+                    pass
+            fb = d.get("feedback")
+            if isinstance(fb, str):
+                try:
+                    d["feedback"] = json.loads(fb)
+                except json.JSONDecodeError:
+                    pass
+            out.append(d)
+        return out, total
+
+    # ---- 词汇 / 生词本 ----
+    def get_word_cache(self, word: str) -> Optional[dict]:
+        with self._conn() as conn, conn.cursor() as cur:
+            cur.execute("SELECT data FROM word_cache WHERE word=%s", (word.lower(),))
+            row = cur.fetchone()
+        return dict(row["data"]) if row else None
+
+    def save_word_cache(self, word: str, data: dict) -> None:
+        with self._conn() as conn, conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO word_cache(word, data, updated_at) VALUES(%s,%s,%s) "
+                "ON CONFLICT(word) DO UPDATE SET data=EXCLUDED.data, updated_at=EXCLUDED.updated_at",
+                (word.lower(), Jsonb(data), _now()),
+            )
+
+    def add_user_word(self, user_id: str, word: dict) -> str:
+        wid = word.get("id") or _uid()
+        nxt = word.get("next_review")
+        if isinstance(nxt, str):
+            nxt_dt = datetime.fromisoformat(nxt.replace("Z", "+00:00"))
+        elif isinstance(nxt, datetime):
+            nxt_dt = nxt
+        else:
+            nxt_dt = _now()
+        with self._conn() as conn, conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO user_words(id,user_id,word,definition,source,context,box,"
+                "review_count,next_review,created_at) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
+                "ON CONFLICT(user_id, word) DO UPDATE SET "
+                "definition=EXCLUDED.definition, source=EXCLUDED.source, context=EXCLUDED.context",
+                (
+                    wid, user_id, word["word"].lower(), Jsonb(word["definition"]),
+                    word.get("source"), word.get("context"), word.get("box", 1),
+                    word.get("review_count", 0), nxt_dt, _now(),
+                ),
+            )
+        return wid
+
+    def list_user_words(self, user_id: str, *, limit: int = 200) -> list[dict]:
+        with self._conn() as conn, conn.cursor() as cur:
+            cur.execute(
+                "SELECT * FROM user_words WHERE user_id=%s ORDER BY created_at DESC LIMIT %s",
+                (user_id, limit),
+            )
+            rows = cur.fetchall()
+        return [dict(r) for r in rows]
+
+    def due_user_words(self, user_id: str, now: datetime, limit: int) -> list[dict]:
+        with self._conn() as conn, conn.cursor() as cur:
+            cur.execute(
+                "SELECT * FROM user_words WHERE user_id=%s AND next_review<=%s "
+                "ORDER BY next_review LIMIT %s",
+                (user_id, now, limit),
+            )
+            rows = cur.fetchall()
+        return [dict(r) for r in rows]
+
+    def update_user_word_schedule(self, word_id: str, box: int, next_review: datetime) -> None:
+        with self._conn() as conn, conn.cursor() as cur:
+            cur.execute(
+                "UPDATE user_words SET box=%s, review_count=review_count+1, next_review=%s WHERE id=%s",
+                (box, next_review, word_id),
+            )
+
+    def delete_user_word(self, user_id: str, word_id: str) -> bool:
+        with self._conn() as conn, conn.cursor() as cur:
+            cur.execute(
+                "DELETE FROM user_words WHERE id=%s AND user_id=%s RETURNING id",
+                (word_id, user_id),
+            )
+            row = cur.fetchone()
+        return row is not None
+
+    def vocab_stats(self, user_id: str) -> dict:
+        now = _now()
+        with self._conn() as conn, conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) AS cnt FROM user_words WHERE user_id=%s", (user_id,))
+            total = int(cur.fetchone()["cnt"])
+            cur.execute(
+                "SELECT COUNT(*) AS cnt FROM user_words WHERE user_id=%s AND next_review<=%s",
+                (user_id, now),
+            )
+            due = int(cur.fetchone()["cnt"])
+        return {"total": total, "due": due}
+
+    # ---- 语音评分缓存 ----
+    def get_speech_cache(self, key: str) -> Optional[dict]:
+        with self._conn() as conn, conn.cursor() as cur:
+            cur.execute("SELECT data FROM speech_cache WHERE cache_key=%s", (key,))
+            row = cur.fetchone()
+        return dict(row["data"]) if row else None
+
+    def save_speech_cache(self, key: str, data: dict) -> None:
+        with self._conn() as conn, conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO speech_cache(cache_key, data, updated_at) VALUES(%s,%s,%s) "
+                "ON CONFLICT(cache_key) DO UPDATE SET data=EXCLUDED.data, updated_at=EXCLUDED.updated_at",
+                (key, Jsonb(data), _now()),
+            )

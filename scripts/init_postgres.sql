@@ -74,3 +74,33 @@ CREATE INDEX IF NOT EXISTS idx_attempts_user ON attempts (user_id, created_at DE
 CREATE INDEX IF NOT EXISTS idx_errors_due ON errors (user_id, next_review);
 CREATE INDEX IF NOT EXISTS idx_items_skill ON items (skill, difficulty);
 CREATE INDEX IF NOT EXISTS idx_items_skill_concept ON items (skill, concept_code);
+
+ALTER TABLE attempts ADD COLUMN IF NOT EXISTS feedback JSONB;
+
+CREATE TABLE IF NOT EXISTS word_cache (
+  word TEXT PRIMARY KEY,
+  data JSONB NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS user_words (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  word TEXT NOT NULL,
+  definition JSONB NOT NULL,
+  source TEXT,
+  context TEXT,
+  box INTEGER NOT NULL DEFAULT 1,
+  review_count INTEGER NOT NULL DEFAULT 0,
+  next_review TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (user_id, word)
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_words_due ON user_words (user_id, next_review);
+
+CREATE TABLE IF NOT EXISTS speech_cache (
+  cache_key TEXT PRIMARY KEY,
+  data JSONB NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

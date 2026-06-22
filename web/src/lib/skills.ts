@@ -10,6 +10,8 @@ export type PracticeSkillMeta = {
   href?: string;
 };
 
+export type HubCardMeta = PracticeSkillMeta | typeof VOCAB_HUB | typeof PRONUNCIATION_HUB;
+
 export const PRACTICE_SKILLS: PracticeSkillMeta[] = [
   {
     id: "grammar",
@@ -32,11 +34,11 @@ export const PRACTICE_SKILLS: PracticeSkillMeta[] = [
   {
     id: "speaking",
     label: "说",
-    subtitle: "和 Iris 对话，即时纠错",
+    subtitle: "听 Iris 引导，麦克风对话练习",
     color: "text-amber-700",
     bg: "bg-amber-50 border-amber-100",
-    status: "chat",
-    href: "/chat",
+    status: "available",
+    href: "/practice/speaking",
   },
   {
     id: "reading",
@@ -64,6 +66,27 @@ export const SKILL_LABELS: Record<string, string> = {
   speaking: "说",
   reading: "读",
   writing: "写",
+  vocab: "词汇",
+};
+
+export const VOCAB_HUB = {
+  id: "vocab" as const,
+  label: "词汇",
+  subtitle: "查词、生词本与间隔复习",
+  color: "text-rose-700",
+  bg: "bg-rose-50 border-rose-100",
+  status: "available" as const,
+  href: "/vocabulary",
+};
+
+export const PRONUNCIATION_HUB = {
+  id: "pronunciation" as const,
+  label: "发音",
+  subtitle: "跟读评分，词级纠错与带读",
+  color: "text-violet-700",
+  bg: "bg-violet-50 border-violet-100",
+  status: "available" as const,
+  href: "/practice/pronunciation",
 };
 
 export function isPracticeSkillAvailable(id: string): boolean {

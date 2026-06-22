@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 
 from ..contracts import (
-    Skill, GenerateRequest, GeneratedItem, GradeRequest, GradeResult, ErrorDetail,
+    Skill, GenerateRequest, GeneratedItem, GradeRequest, GradeResult, ErrorDetail, KeyWordDetail,
 )
 from .. import config, syntax_levels
 
@@ -39,8 +39,9 @@ _GRADE_PROMPT = """请按 rubric 批改下面的写作并返回 JSON。
 rubric(综合给一个 0–1 的总分):语法准确、用词地道、句子复杂度是否达到目标难度、行文连贯、是否切题。
 返回 JSON：
 {{"score":<0到1的总评分>,"comment_zh":"<2-3 句中文总评:先肯定亮点,再点主要问题>",
+"key_words":[{{"word":"<重点词>","pos":"<词性>","definition":"<中文释义>","example":"<英文例句>"}}],
 "items":[{{"original":"<学生原句或问题处>","better":"<改进版>","note_zh":"<中文说明:为什么改>","type":"<语法/用词/连贯/结构>"}}]}}
-建议 3–6 条,聚焦最影响表达的问题;若作文很好可少给。"""
+建议 3–6 条修改建议;key_words 给 2–5 个与题目相关的重点词(释义用中文);若作文很好可少给。"""
 
 
 class WritingPlugin:
@@ -108,11 +109,22 @@ class WritingPlugin:
                 error_type=str(it.get("type", "写作")),
                 note_zh=str(it.get("note_zh", "")),
             ))
+        key_words = []
+        for kw in data.get("key_words", []):
+            if not kw.get("word"):
+                continue
+            key_words.append(KeyWordDetail(
+                word=str(kw["word"]),
+                pos=str(kw.get("pos", "")),
+                definition=str(kw.get("definition", "")),
+                example=str(kw.get("example", "")),
+            ))
         return GradeResult(
             is_correct=None,                 # 主观题:不判对错,看分数与建议
             score=score,
             comment_zh=str(data.get("comment_zh", "")),
             errors=errors,
+            key_words=key_words,
         )
 
     def to_search_text(self, item_payload: dict) -> str:

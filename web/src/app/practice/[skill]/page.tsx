@@ -7,6 +7,7 @@ import { AppShell } from "@/components/AppShell";
 import { Button } from "@/components/Button";
 import { EmptyState } from "@/components/EmptyState";
 import { FeedbackPanel } from "@/components/FeedbackPanel";
+import { TranscriptPanel } from "@/components/TranscriptPanel";
 import { PracticeGeneratingState } from "@/components/PracticeGeneratingState";
 import { QuestionCard } from "@/components/QuestionCard";
 import { useAuth } from "@/lib/auth";
@@ -180,6 +181,9 @@ export default function SkillPracticePage() {
             onTextChange={setText}
           />
           {submitted && result && <FeedbackPanel result={result} />}
+          {submitted && result?.transcript && skill === "listening" && (
+            <TranscriptPanel transcript={result.transcript} />
+          )}
           <div className="flex gap-3">
             {!submitted ? (
               <Button

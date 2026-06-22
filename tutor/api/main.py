@@ -6,7 +6,7 @@ import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from .routes import auth, chat, items, practice, review, stats
+from .routes import auth, chat, items, practice, review, speech, stats, vocabulary, writing
 
 app = FastAPI(
     title="Iris English Tutor API",
@@ -33,6 +33,9 @@ app.include_router(review.router)
 app.include_router(chat.router)
 app.include_router(stats.router)
 app.include_router(items.router)
+app.include_router(vocabulary.router)
+app.include_router(writing.router)
+app.include_router(speech.router)
 
 # 本地音频兜底:配置了 TUTOR_AUDIO_DIR 时,把目录挂到 /media 供前端访问。
 from .. import config as _config  # noqa: E402

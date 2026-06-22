@@ -16,6 +16,7 @@ from ..plugins.writing import WritingPlugin
 from ..scheduler import LeitnerScheduler
 from ..store_factory import get_store_instance, reset_store
 from ..teacher import Teacher
+from ..speech import STTService, PronunciationService
 from ..tts import TTSService
 from .auth import decode_token
 
@@ -25,6 +26,8 @@ _scheduler: LeitnerScheduler | None = None
 _registry: Registry | None = None
 _llm: MiniMaxLLM | None = None
 _tts: TTSService | None = None
+_stt: STTService | None = None
+_pronunciation: PronunciationService | None = None
 
 
 def get_store():
@@ -43,6 +46,20 @@ def get_llm() -> MiniMaxLLM:
     if _llm is None:
         _llm = MiniMaxLLM()
     return _llm
+
+
+def get_stt() -> STTService:
+    global _stt
+    if _stt is None:
+        _stt = STTService()
+    return _stt
+
+
+def get_pronunciation(store=Depends(get_store)) -> PronunciationService:
+    global _pronunciation
+    if _pronunciation is None:
+        _pronunciation = PronunciationService(store=store)
+    return _pronunciation
 
 
 def get_tts() -> TTSService:

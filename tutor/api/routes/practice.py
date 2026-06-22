@@ -13,6 +13,7 @@ from ..schemas import (
     AnswerRequest,
     GradeOut,
     ErrorOut,
+    KeyWordOut,
     PracticeAnswerResponse,
     PracticeStartRequest,
     PracticeStartResponse,
@@ -44,8 +45,8 @@ def _resolve_skill(raw: str, registry) -> Skill:
 def _question_out(state: dict, index: int) -> QuestionOut:
     payload = state["current_payload"]
     audio = payload.get("audio")
-    # 有音频就不下发 transcript(防剧透);降级无音频时才给 transcript 供前端朗读。
-    transcript = payload.get("transcript") if not audio else None
+    # 始终下发 transcript,由前端默认隐藏、用户按需「显示原文」。
+    transcript = payload.get("transcript")
     return QuestionOut(
         item_id=state["current_item_id"],
         payload=QuestionPayload(
@@ -148,7 +149,10 @@ def submit_answer(
         comment_zh=result.get("comment_zh", ""),
         errors=[ErrorOut(**e) for e in result.get("errors", [])],
         correct_index=correct_idx if result["is_correct"] is False else None,
+        key_words=[KeyWordOut(**k) for k in result.get("key_words", [])],
     )
+    if skill == Skill.listening and payload.get("transcript"):
+        grade.transcript = payload["transcript"]
 
     state["last_result"] = result
     state["n_answered"] = state.get("n_answered", 0) + 1

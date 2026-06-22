@@ -6,20 +6,24 @@ import { clsx } from "clsx";
 import {
   BarChart3,
   BookOpen,
+  BookMarked,
   Library,
   LogOut,
   MessageCircle,
   RefreshCw,
+  Settings,
   Sparkles,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 
 const NAV = [
   { href: "/practice", label: "练习", icon: BookOpen, matchPrefix: "/practice" },
+  { href: "/vocabulary", label: "词汇", icon: BookMarked, matchPrefix: "/vocabulary" },
   { href: "/library", label: "题库", icon: Library, matchPrefix: "/library" },
   { href: "/review", label: "复习", icon: RefreshCw, matchPrefix: "/review" },
   { href: "/chat", label: "对话", icon: MessageCircle, matchPrefix: "/chat" },
   { href: "/stats", label: "统计", icon: BarChart3, matchPrefix: "/stats" },
+  { href: "/settings", label: "设置", icon: Settings, matchPrefix: "/settings" },
 ];
 
 function navActive(pathname: string, href: string, matchPrefix?: string) {

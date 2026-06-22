@@ -88,6 +88,18 @@ S3_PUBLIC_URL: str | None = os.environ.get("TUTOR_S3_PUBLIC_URL")  # 前端可�
 # 本地音频目录兜底(没配 S3 时);设了才启用,由 FastAPI /media 暴露。
 AUDIO_DIR: str | None = os.environ.get("TUTOR_AUDIO_DIR")
 
+# ---- 口语 STT(三层:Voicebox Whisper → 前端 Web Speech) ----
+STT_PROVIDER: str = os.environ.get("TUTOR_STT_PROVIDER", "auto")
+VOICEBOX_URL: str | None = os.environ.get("TUTOR_VOICEBOX_URL")  # 如 http://127.0.0.1:17493
+WHISPER_URL: str | None = os.environ.get("TUTOR_WHISPER_URL")    # 如 http://whisper:8600
+
+# ---- 发音评分(Echoic → 启发式 STT 对齐) ----
+PRONUNCIATION_PROVIDER: str = os.environ.get("TUTOR_PRONUNCIATION_PROVIDER", "auto")
+ECHOIC_URL: str | None = os.environ.get("TUTOR_ECHOIC_URL")      # 自托管 Echoic API 根地址
+
+# 服务端是否持久化用户上传的原始音频(默认否,仅转写/评分)
+SPEECH_STORE_AUDIO: bool = os.environ.get("TUTOR_SPEECH_STORE_AUDIO", "").lower() in ("1", "true", "yes")
+
 # ---- 人设 ----
 TEACHER_PERSONA: str = os.environ.get("TUTOR_PERSONA") or (
     "你是 Iris,一位耐心、鼓励、专业的英语老师,面向中文母语的 B1–B2 学习者。"
