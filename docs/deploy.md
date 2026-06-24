@@ -2,6 +2,14 @@
 
 整套栈用 docker compose 一键起:**postgres · redis · minio(+ 自动建桶) · kokoro(本地 TTS) · api · web**。
 
+## 服务清单
+
+- **postgres**(5432)· **redis**(6379)
+- **minio**(9000)+ **minio-init**:听力/发音音频对象存储
+- **kokoro**(8500):TTS,听力题朗读 + 发音实验室"带读"参考
+- **whisper**(8600):STT,**口语转写 + 发音评分**(启发式分支依赖)
+- **api**(8000)· **web**(3000)· **caddy**(80/443,可选 HTTPS)
+
 ## 服务交互图(关键:容器内用服务名,浏览器用宿主 IP)
 
 ```
@@ -58,6 +66,42 @@ CPU 版也能用(82M 模型合成几句话约 1-3 秒),GPU 主要降延迟。
 Kokoro 不可用 → 前端 Web Speech 朗读;MinIO 不可用 → 无 audio.url,同样回退浏览器朗读。
 听力功能永不因 TTS/存储故障而出不了题。
 
+## Docker 镜像拉取失败（清华源已停用）
+
+若构建报错 `docker.mirrors.tuna.tsinghua.edu.cn: no such host`，说明服务器 `/etc/docker/daemon.json` 里配置了已下线的清华 Docker 镜像。
+
+`deploy.sh` 会自动执行 `scripts/fix-docker-registry.sh` 移除失效镜像并重启 Docker。也可在服务器上手动：
+
+```bash
+cd /home/joshua/english-teacher
+bash scripts/fix-docker-registry.sh
+```
+
+若直连 `docker.io` 较慢，可在 `.env` 增加可用镜像（示例，需自行确认可用性）：
+
+```env
+DOCKER_REGISTRY_MIRROR=https://docker.1ms.run
+```
+
+然后重新 `bash scripts/fix-docker-registry.sh` 与 `bash scripts/deploy.sh`。
+
+## Kokoro 构建：spaCy 模型下载失败
+
+若 `docker compose build kokoro` 报错 `github.com ... ConnectTimeout` 且与 `en_core_web_sm` 有关：
+
+- **清华 PyPI 只能装 `spacy` 包**，**不含** `en_core_web_sm` 语言模型；模型在 GitHub Releases，服务器直连常超时。
+- 以前能过，多半是 **ghfast/ghproxy 镜像当时可用**；镜像失效或服务器出网策略变化后就会失败。
+
+**修复**：在能访问外网的机器上执行一次（Windows 部署机即可）：
+
+```powershell
+.\scripts\fetch-spacy-wheel.ps1
+```
+
+会把 `docker/vendor/en_core_web_sm-3.8.0-py3-none-any.whl`（约 12MB）下载到仓库；`sync-deploy.ps1` 会打进 tar 包，`Dockerfile.kokoro` 构建时 **本地 pip install，不再访问 GitHub**。
+
+然后重新 `.\scripts\sync-deploy.ps1`。
+
 ## 本机(非容器)调试
 `.env` 是容器专用(地址是服务名 postgres/minio/kokoro),**本机不要用它**,
 否则会去连不存在的 `postgres` 主机。本机改建项目根 `.env.local`(已 gitignore),
@@ -93,3 +137,18 @@ TUTOR_S3_PUBLIC_URL=http://127.0.0.1:9000/iris-audio
 | 启发式 | (Echoic 未配置时) | STT 转写 vs 参考句词级对齐 |
 
 STT/评分结果缓存在 `speech_cache` 表(与 `word_cache` 类似)。
+
+## HTTPS（麦克风 / 安全上下文）
+
+**默认已开启**：`deploy.sh` 会根据 `.env` 里的 `DEPLOY_HOST` 自动生成 Caddy 配置并启动 `caddy`（80/443）。`sync-deploy.ps1` 会把 `deploy.env` 中的 `DEPLOY_HOST` 同步进 `.env`。
+
+部署完成后访问 **`https://<DEPLOY_HOST>`**（不要带 `:3000`）。首次自签证书在浏览器点「高级 → 继续访问」。
+
+仅需维护：
+
+- `deploy.env`：`DEPLOY_HOST=192.168.0.105` 等 SSH 信息
+- `.env`：`MINIMAX_API_KEY`（其余 HTTPS 变量由脚本自动写入）
+
+关闭 HTTPS（本地调试）：在 `.env` 设 `HTTPS_ENABLED=false`。
+
+详细说明见 **[docs/https.md](./https.md)**。

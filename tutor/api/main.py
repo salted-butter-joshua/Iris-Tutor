@@ -6,7 +6,7 @@ import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from .routes import auth, chat, items, practice, review, speech, stats, vocabulary, writing
+from .routes import auth, chat, discovery, items, listening, practice, review, speech, stats, vocabulary, writing
 
 app = FastAPI(
     title="Iris English Tutor API",
@@ -29,10 +29,12 @@ app.add_middleware(
 
 app.include_router(auth.router)
 app.include_router(practice.router)
+app.include_router(listening.router)
 app.include_router(review.router)
 app.include_router(chat.router)
 app.include_router(stats.router)
 app.include_router(items.router)
+app.include_router(discovery.router)
 app.include_router(vocabulary.router)
 app.include_router(writing.router)
 app.include_router(speech.router)

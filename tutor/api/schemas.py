@@ -31,6 +31,10 @@ class TokenResponse(BaseModel):
 class PracticeStartRequest(BaseModel):
     n: int = Field(default=5, ge=1, le=20)
     skill: str = Field(default="grammar")
+    # 听力：single=一段一题, set=一段多题, dictation=听写, passive=纯听
+    listening_mode: Optional[str] = Field(default=None, pattern="^(single|set|dictation|passive)$")
+    listening_source: Optional[str] = Field(default=None, pattern="^(ai|corpus)$")
+    corpus_id: Optional[str] = None
 
 
 class AudioOut(BaseModel):
@@ -52,6 +56,17 @@ class QuestionPayload(BaseModel):
     # 写作:guidance 中文要求,min_words 建议词数(options 为空表示主观题,前端渲染文本框)。
     guidance: Optional[str] = None
     min_words: Optional[int] = None
+    # 听力套题元数据
+    passage_id: Optional[str] = None
+    set_index: Optional[int] = None
+    set_size: Optional[int] = None
+    source: Optional[str] = None
+    source_title: Optional[str] = None
+    source_label: Optional[str] = None
+    listening_mode: Optional[str] = None
+    item_type: Optional[str] = None
+    external_url: Optional[str] = None
+    subtitle_cues: Optional[list[dict[str, Any]]] = None
 
 
 class QuestionOut(BaseModel):
@@ -97,6 +112,7 @@ class GradeOut(BaseModel):
     correct_index: Optional[int] = None
     transcript: Optional[str] = None
     key_words: list[KeyWordOut] = Field(default_factory=list)
+    dictation_score: Optional[float] = None
 
 
 class PracticeAnswerResponse(BaseModel):
@@ -104,6 +120,21 @@ class PracticeAnswerResponse(BaseModel):
     done: bool
     next_question: Optional[QuestionOut] = None
     stats: Optional[dict[str, Any]] = None
+
+
+class ListeningCorpusOut(BaseModel):
+    id: str
+    title: str
+    source: str
+    source_label: str
+    difficulty: float
+    question_count: int
+    excerpt: str
+    audio_url: Optional[str] = None
+    external_url: Optional[str] = None
+    has_subtitles: bool = False
+    is_builtin: bool = False
+    owner_id: Optional[str] = None
 
 
 class ReviewItemOut(BaseModel):
@@ -199,6 +230,19 @@ class VocabWordbookItemOut(BaseModel):
     created_at: str
 
 
+class VocabSummaryOut(BaseModel):
+    total: int
+    due: int
+
+
+class WordbookPageOut(BaseModel):
+    items: list[VocabWordbookItemOut]
+    total: int
+    has_more: bool
+    limit: int
+    offset: int
+
+
 class VocabReviewItemOut(BaseModel):
     id: str
     word: str
@@ -207,6 +251,13 @@ class VocabReviewItemOut(BaseModel):
     phonetic: str = ""
     example: str = ""
     box: int = 1
+
+
+class VocabReviewPageOut(BaseModel):
+    items: list[VocabReviewItemOut]
+    total_due: int
+    has_more: bool
+    limit: int
 
 
 class VocabReviewSubmitRequest(BaseModel):
@@ -255,6 +306,13 @@ class PronunciationOut(BaseModel):
 class SpeechCapabilitiesOut(BaseModel):
     stt_server: bool = False
     pronunciation_server: bool = False
+    tts_server: bool = False
+
+
+class SpeakOut(BaseModel):
+    url: str
+    voice: str = ""
+    speed: float = 1.0
 
 
 class TranslateOut(BaseModel):

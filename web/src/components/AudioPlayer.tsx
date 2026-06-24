@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Play, Square, RotateCcw, Gauge, Eye, EyeOff } from "lucide-react";
 import { SelectableText } from "./SelectableText";
+import type { SubtitleCue } from "@/lib/api";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
 
@@ -19,11 +20,14 @@ function resolveUrl(u: string): string {
 export function AudioPlayer({
   src,
   transcript,
+  subtitleCues,
+  externalUrl,
   allowTranscriptToggle = true,
 }: {
   src?: string;
   transcript?: string;
-  /** 提交后由外部 TranscriptPanel 展示时可关闭播放器内切换 */
+  subtitleCues?: SubtitleCue[];
+  externalUrl?: string;
   allowTranscriptToggle?: boolean;
 }) {
   const url = src ? resolveUrl(src) : undefined;
@@ -34,10 +38,14 @@ export function AudioPlayer({
   const [playing, setPlaying] = useState(false);
   const [ttsError, setTtsError] = useState("");
   const [showTranscript, setShowTranscript] = useState(false);
+  const [activeCue, setActiveCue] = useState(0);
+
+  const cues = subtitleCues && subtitleCues.length > 0 ? subtitleCues : null;
 
   useEffect(() => {
     setShowTranscript(false);
-  }, [url, transcript]);
+    setActiveCue(0);
+  }, [url, transcript, subtitleCues]);
 
   useEffect(() => {
     if (audioRef.current) audioRef.current.playbackRate = speed;
@@ -131,6 +139,22 @@ export function AudioPlayer({
   const canToggleTranscript =
     allowTranscriptToggle && !!transcript && !!url;
 
+  const jumpCue = (idx: number) => {
+    if (!cues || !audioRef.current) return;
+    const i = Math.max(0, Math.min(cues.length - 1, idx));
+    setActiveCue(i);
+    audioRef.current.currentTime = cues[i].start_ms / 1000;
+    audioRef.current.play().catch(() => {});
+    setPlaying(true);
+  };
+
+  const onTimeUpdate = () => {
+    if (!cues || !audioRef.current) return;
+    const t = audioRef.current.currentTime * 1000;
+    const idx = cues.findIndex((c) => t >= c.start_ms && t < c.end_ms);
+    if (idx >= 0 && idx !== activeCue) setActiveCue(idx);
+  };
+
   if (!url && !transcript) return null;
 
   return (
@@ -187,7 +211,49 @@ export function AudioPlayer({
             )}
           </button>
         )}
+        {cues && url && (
+          <>
+            <button
+              type="button"
+              disabled={activeCue <= 0}
+              onClick={() => jumpCue(activeCue - 1)}
+              className="rounded-xl border border-sky-200 bg-white px-3 py-2 text-sm text-sky-700 disabled:opacity-40"
+            >
+              上一句
+            </button>
+            <button
+              type="button"
+              disabled={activeCue >= cues.length - 1}
+              onClick={() => jumpCue(activeCue + 1)}
+              className="rounded-xl border border-sky-200 bg-white px-3 py-2 text-sm text-sky-700 disabled:opacity-40"
+            >
+              下一句
+            </button>
+          </>
+        )}
       </div>
+      {cues && (
+        <p className="mt-3 rounded-xl bg-white/80 px-3 py-2 text-sm leading-relaxed text-stone-800">
+          {cues.map((c, i) => (
+            <span
+              key={i}
+              className={i === activeCue && playing ? "bg-sky-200 font-medium" : ""}
+            >
+              {c.text}{" "}
+            </span>
+          ))}
+        </p>
+      )}
+      {externalUrl && (
+        <a
+          href={externalUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-2 inline-block text-xs text-sky-600 hover:underline"
+        >
+          查看原视频 (TED 等) →
+        </a>
+      )}
       <p className="mt-2 text-xs text-sky-700/70">
         听录音作答,可重听或放慢
         {canToggleTranscript ? " · 需要时可查看听力原文" : ""}
@@ -211,6 +277,7 @@ export function AudioPlayer({
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}
           onEnded={() => setPlaying(false)}
+          onTimeUpdate={onTimeUpdate}
         />
       )}
     </div>

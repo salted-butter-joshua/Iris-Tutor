@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { Button } from "@/components/Button";
+import { MicEnvironmentBanner } from "@/components/MicEnvironmentBanner";
 import { useAuth } from "@/lib/auth";
 import {
   getMicBlockReason,
@@ -91,7 +92,7 @@ export default function SettingsPage() {
 
   const micBlock = typeof window !== "undefined"
     ? getMicBlockReason()
-    : { reason: "ok" as const, message: "" };
+    : { reason: "ok" as const, message: "", shortMessage: "" };
 
   if (loading || !user) return null;
 
@@ -131,6 +132,7 @@ export default function SettingsPage() {
 
       <section className="mt-10 space-y-4">
         <h2 className="text-sm font-semibold text-stone-800">麦克风与隐私</h2>
+        <MicEnvironmentBanner />
         <div className="rounded-xl border border-stone-200 bg-stone-50 p-4 text-sm text-stone-600 leading-relaxed">
           {MIC_PRIVACY_TEXT}
         </div>
@@ -168,7 +170,7 @@ export default function SettingsPage() {
             </span>
           </div>
           {micBlock.reason !== "ok" && (
-            <p className="whitespace-pre-line text-xs text-red-600">{micBlock.message}</p>
+            <p className="whitespace-pre-line text-xs text-red-600">{micBlock.shortMessage}</p>
           )}
           {diag && (
             <details className="rounded-lg border border-stone-200 bg-stone-50 p-3 text-xs text-stone-600">
@@ -193,7 +195,7 @@ inIframe:         ${diag.inIframe}`}
             {micBusy ? "请求权限中…" : "授权浏览器麦克风"}
           </Button>
           {micMsg && (
-            <p className={`text-xs ${micMsg.includes("已授权") ? "text-emerald-700" : "text-red-600"}`}>
+            <p className={`whitespace-pre-line text-xs ${micMsg.includes("已授权") ? "text-emerald-700" : "text-red-600"}`}>
               {micMsg}
             </p>
           )}

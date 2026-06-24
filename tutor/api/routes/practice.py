@@ -42,21 +42,38 @@ def _resolve_skill(raw: str, registry) -> Skill:
     return skill
 
 
+def _client_payload(payload: dict) -> dict:
+    """下发给前端的 payload：听写/有音频时隐藏原文。"""
+    p = dict(payload)
+    p.pop("reference_text", None)
+    item_type = p.get("item_type", "comprehension")
+    if item_type in ("dictation", "passive", "comprehension") and p.get("audio"):
+        p.pop("transcript", None)
+    return p
+
+
 def _question_out(state: dict, index: int) -> QuestionOut:
-    payload = state["current_payload"]
-    audio = payload.get("audio")
-    # 始终下发 transcript,由前端默认隐藏、用户按需「显示原文」。
-    transcript = payload.get("transcript")
+    payload = _client_payload(state["current_payload"])
     return QuestionOut(
         item_id=state["current_item_id"],
         payload=QuestionPayload(
-            stem=payload["stem"],
-            options=payload["options"],
+            stem=payload.get("stem", ""),
+            options=payload.get("options") or [],
             passage=payload.get("passage"),
-            transcript=transcript,
-            audio=audio,
+            transcript=payload.get("transcript"),
+            audio=payload.get("audio"),
             guidance=payload.get("guidance"),
             min_words=payload.get("min_words"),
+            passage_id=payload.get("passage_id"),
+            set_index=payload.get("set_index"),
+            set_size=payload.get("set_size"),
+            source=payload.get("source"),
+            source_title=payload.get("source_title"),
+            source_label=payload.get("source_label"),
+            listening_mode=payload.get("listening_mode"),
+            item_type=payload.get("item_type"),
+            external_url=payload.get("external_url"),
+            subtitle_cues=payload.get("subtitle_cues"),
         ),
         index=index + 1,
         total=state["n_total"],
@@ -87,6 +104,11 @@ def start_practice(
         "current_index": 0,
         "phase": "generating",
     }
+    if skill == Skill.listening:
+        init["listening_mode"] = body.listening_mode or "single"
+        init["listening_source"] = body.listening_source or "ai"
+        if body.corpus_id:
+            init["corpus_id"] = body.corpus_id
     out = graph.invoke(init)
     if out.get("phase") == "done" and out.get("error"):
         raise HTTPException(500, out["error"])
@@ -119,10 +141,19 @@ def submit_answer(
     skill = Skill(state.get("skill", Skill.grammar.value))
     plugin = registry.get(skill)
 
-    # 主观题(写作:payload 无 answer 字段)走文本作答;选择题走下标。
     payload = state["current_payload"]
-    is_subjective = "answer" not in payload
-    if is_subjective:
+    item_type = payload.get("item_type", "comprehension")
+    is_passive = item_type == "passive"
+    is_dictation = item_type == "dictation"
+    is_subjective = is_passive or is_dictation or "answer" not in payload
+
+    if is_passive:
+        user_answer = body.answer_text or ""
+    elif is_dictation:
+        if body.answer_text is None or not body.answer_text.strip():
+            raise HTTPException(400, "请输入听写内容")
+        user_answer = body.answer_text
+    elif is_subjective:
         if body.answer_text is None or not body.answer_text.strip():
             raise HTTPException(400, "请填写作答内容")
         user_answer = body.answer_text
@@ -148,11 +179,13 @@ def submit_answer(
         score=result.get("score"),
         comment_zh=result.get("comment_zh", ""),
         errors=[ErrorOut(**e) for e in result.get("errors", [])],
-        correct_index=correct_idx if result["is_correct"] is False else None,
+        correct_index=correct_idx if result.get("is_correct") is False and not is_dictation else None,
         key_words=[KeyWordOut(**k) for k in result.get("key_words", [])],
+        dictation_score=result.get("score") if is_dictation else None,
     )
-    if skill == Skill.listening and payload.get("transcript"):
-        grade.transcript = payload["transcript"]
+    ref_text = payload.get("reference_text") or payload.get("transcript")
+    if skill == Skill.listening and ref_text:
+        grade.transcript = result.get("transcript") or ref_text
 
     state["last_result"] = result
     state["n_answered"] = state.get("n_answered", 0) + 1

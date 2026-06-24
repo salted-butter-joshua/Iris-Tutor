@@ -8,14 +8,17 @@ import { AppShell } from "@/components/AppShell";
 import { Button } from "@/components/Button";
 import { LiveTranscriptPanel } from "@/components/LiveTranscriptPanel";
 import { MicButton } from "@/components/MicButton";
+import { MicEnvironmentBanner } from "@/components/MicEnvironmentBanner";
 import { useAuth } from "@/lib/auth";
 import { api, PronunciationResult } from "@/lib/api";
 import {
   AudioRecorder,
   browserSTTSupported,
+  browserTTSSupported,
   getMicDiagnostics,
+  playEnglish,
   probeMicAccess,
-  speakEnglish,
+  warmSpeechSynthesis,
 } from "@/lib/speech";
 import { loadUserPrefs, MIC_PRIVACY_TEXT, saveUserPrefs } from "@/lib/userPrefs";
 
@@ -45,6 +48,7 @@ export default function PronunciationPage() {
   const [prefs, setPrefs] = useState(loadUserPrefs());
   const [showConsent, setShowConsent] = useState(false);
   const [pronServer, setPronServer] = useState(false);
+  const [ttsServer, setTtsServer] = useState(false);
   const recorderRef = useRef<AudioRecorder | null>(null);
 
   const sentence = SENTENCES[idx];
@@ -54,8 +58,18 @@ export default function PronunciationPage() {
   }, [user, loading, router]);
 
   useEffect(() => {
+    warmSpeechSynthesis();
+  }, []);
+
+  useEffect(() => {
     if (!user) return;
-    api.speechCapabilities().then((c) => setPronServer(c.pronunciation_server)).catch(() => {});
+    api
+      .speechCapabilities()
+      .then((c) => {
+        setPronServer(c.pronunciation_server);
+        setTtsServer(c.tts_server);
+      })
+      .catch(() => {});
     const p = loadUserPrefs();
     setPrefs(p);
     if (!p.micConsented || !p.micBrowserGranted) setShowConsent(true);
@@ -63,8 +77,11 @@ export default function PronunciationPage() {
 
   const playReference = async () => {
     setSpeaking(true);
+    setError("");
     try {
-      await speakEnglish(sentence.en, 0.85);
+      await playEnglish(sentence.en, 0.85, ttsServer);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "朗读失败");
     } finally {
       setSpeaking(false);
     }
@@ -145,6 +162,8 @@ export default function PronunciationPage() {
         </button>
       </div>
 
+      <MicEnvironmentBanner className="mt-4" />
+
       <div className="mt-4 flex flex-wrap gap-2">
         {SENTENCES.map((s, i) => (
           <button
@@ -194,11 +213,13 @@ export default function PronunciationPage() {
           label={recording ? "点击结束跟读" : "开始跟读"}
         />
         <p className="text-xs text-stone-400">
+          带读: {ttsServer ? "云端/Kokoro TTS" : browserTTSSupported() ? "浏览器朗读" : "不可用"}
+          {" · "}
           {pronServer
-            ? "Echoic / 启发式评分已就绪"
+            ? "评分: Echoic / 启发式"
             : browserSTTSupported()
-              ? "未配置 Echoic 时将使用 STT 对齐评分"
-              : "请配置 Voicebox/Whisper 或 Echoic"}
+              ? "评分: STT 对齐"
+              : "评分: 请配置 Echoic 或 Whisper"}
         </p>
       </div>
 

@@ -1,0 +1,135 @@
+{
+  "candidates": [
+    {
+      "concept_code": "grammar.present_perfect",
+      "skill": "grammar",
+      "difficulty": 0.4,
+      "title": "现在完成时 vs 一般过去时",
+      "summary": "区分 have done 与 did 的时间焦点与标志词"
+    },
+    {
+      "concept_code": "grammar.conditionals",
+      "skill": "grammar",
+      "difficulty": 0.55,
+      "title": "条件句（零到第三类）",
+      "summary": "if 从句与时态搭配，虚拟语气入门"
+    },
+    {
+      "concept_code": "grammar.prepositions",
+      "skill": "grammar",
+      "difficulty": 0.35,
+      "title": "介词搭配（in/on/at）",
+      "summary": "时间、地点、固定短语中的介词选择"
+    },
+    {
+      "concept_code": "listening.detail",
+      "skill": "listening",
+      "difficulty": 0.45,
+      "title": "听力细节抓取",
+      "summary": "数字、时间、地点等关键信息听辨"
+    },
+    {
+      "concept_code": "listening.main_idea",
+      "skill": "listening",
+      "difficulty": 0.5,
+      "title": "听力主旨理解",
+      "summary": "判断说话人目的与段落中心"
+    },
+    {
+      "concept_code": "listening.dictation",
+      "skill": "listening",
+      "difficulty": 0.55,
+      "title": "听写精听",
+      "summary": "逐句听写，词级纠错反馈"
+    },
+    {
+      "concept_code": "reading.inference",
+      "skill": "reading",
+      "difficulty": 0.55,
+      "title": "阅读推断题",
+      "summary": "根据上下文推断作者态度与隐含意义"
+    },
+    {
+      "concept_code": "reading.vocabulary_context",
+      "skill": "reading",
+      "difficulty": 0.4,
+      "title": "语境猜词",
+      "summary": "通过上下文判断生词含义"
+    },
+    {
+      "concept_code": "reading.main_idea",
+      "skill": "reading",
+      "difficulty": 0.45,
+      "title": "篇章主旨",
+      "summary": "长文中心思想与结构把握"
+    },
+    {
+      "concept_code": "writing.paragraph",
+      "skill": "writing",
+      "difficulty": 0.5,
+      "title": "段落写作（观点+论据）",
+      "summary": "英文短文结构：主题句、展开、小结"
+    },
+    {
+      "concept_code": "writing.email",
+      "skill": "writing",
+      "difficulty": 0.4,
+      "title": "邮件/便函写作",
+      "summary": "日常沟通场景的格式与礼貌表达"
+    },
+    {
+      "concept_code": "speaking.daily",
+      "skill": "speaking",
+      "difficulty": 0.4,
+      "title": "日常口语话题",
+      "summary": "自我介绍、爱好、计划等高频对话"
+    },
+    {
+      "concept_code": "speaking.fluency",
+      "skill": "speaking",
+      "difficulty": 0.55,
+      "title": "流利度与纠错",
+      "summary": "跟读 Iris，获得即时表达建议"
+    },
+    {
+      "concept_code": "vocab.deck.cet4_core",
+      "skill": "vocab",
+      "difficulty": 0.45,
+      "title": "四级核心词汇（公共词库）",
+      "summary": "高频考点词，可一键加入复习计划",
+      "catalog_label": "deck:cet4_core"
+    },
+    {
+      "concept_code": "vocab.deck.daily50",
+      "skill": "vocab",
+      "difficulty": 0.35,
+      "title": "日常高频 500 词（公共词库）",
+      "summary": "NGSL 词频前 500，可一键加入复习计划",
+      "catalog_label": "deck:daily_english"
+    },
+    {
+      "concept_code": "vocab.deck.cet6",
+      "skill": "vocab",
+      "difficulty": 0.55,
+      "title": "六级核心词汇（公共词库）",
+      "summary": "六级阅读写作高频词",
+      "catalog_label": "deck:cet6_core"
+    },
+    {
+      "concept_code": "vocab.deck.ielts",
+      "skill": "vocab",
+      "difficulty": 0.6,
+      "title": "雅思学术词汇（公共词库）",
+      "summary": "雅思话题核心词",
+      "catalog_label": "deck:ielts_academic"
+    },
+    {
+      "concept_code": "vocab.deck.business",
+      "skill": "vocab",
+      "difficulty": 0.5,
+      "title": "商务英语词汇（公共词库）",
+      "summary": "职场与商务沟通",
+      "catalog_label": "deck:business"
+    }
+  ]
+}

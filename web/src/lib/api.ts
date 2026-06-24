@@ -9,18 +9,52 @@ export type AudioRef = {
   duration_ms?: number;
 };
 
+export type ListeningMode = "single" | "set" | "dictation" | "passive";
+export type ListeningItemType = "comprehension" | "dictation" | "passive";
+
+export type SubtitleCue = {
+  start_ms: number;
+  end_ms: number;
+  text: string;
+};
+
+export type ListeningCorpusItem = {
+  id: string;
+  title: string;
+  source: string;
+  source_label: string;
+  difficulty: number;
+  question_count: number;
+  excerpt: string;
+  audio_url?: string | null;
+  external_url?: string | null;
+  has_subtitles?: boolean;
+  is_builtin?: boolean;
+  owner_id?: string | null;
+};
+
+export type ListeningSource = "ai" | "corpus";
+
 export type Question = {
   item_id: string;
   payload: {
     stem: string;
     options: string[];
     passage?: string;
-    // 听力:有 audio 则播放录音；降级时只给 transcript，由浏览器朗读。
     transcript?: string;
     audio?: AudioRef;
-    // 写作:options 为空 + guidance/min_words → 文本作答。
     guidance?: string;
     min_words?: number;
+    passage_id?: string;
+    set_index?: number;
+    set_size?: number;
+    source?: string;
+    source_title?: string;
+    source_label?: string;
+    listening_mode?: ListeningMode;
+    item_type?: ListeningItemType;
+    external_url?: string;
+    subtitle_cues?: SubtitleCue[];
   };
   index: number;
   total: number;
@@ -32,9 +66,10 @@ export type GradeResult = {
   is_correct: boolean | null;
   score?: number | null;
   comment_zh: string;
-  errors: { original: string; correction: string; note_zh: string }[];
+  errors: { original: string; correction: string; note_zh: string; error_type?: string }[];
   correct_index?: number | null;
   transcript?: string | null;
+  dictation_score?: number | null;
   key_words?: KeyWord[];
 };
 
@@ -94,6 +129,26 @@ export type VocabReviewItem = {
   box: number;
 };
 
+export type VocabSummary = {
+  total: number;
+  due: number;
+};
+
+export type WordbookPage = {
+  items: WordbookItem[];
+  total: number;
+  has_more: boolean;
+  limit: number;
+  offset: number;
+};
+
+export type VocabReviewPage = {
+  items: VocabReviewItem[];
+  total_due: number;
+  has_more: boolean;
+  limit: number;
+};
+
 export type WritingAttempt = {
   id: string;
   item_id: string;
@@ -116,6 +171,13 @@ export type SpeakingPrompt = {
 export type SpeechCapabilities = {
   stt_server: boolean;
   pronunciation_server: boolean;
+  tts_server: boolean;
+};
+
+export type SpeakResult = {
+  url: string;
+  voice: string;
+  speed: number;
 };
 
 export type TranscriptResult = {
@@ -150,6 +212,72 @@ export type LibraryItem = {
   concept_code?: string;
   stem_preview: string;
   last_attempt_at?: string;
+};
+
+export type DiscoverRanking = {
+  id: string;
+  concept_code: string;
+  skill: string;
+  difficulty: number;
+  title: string;
+  summary?: string | null;
+  catalog_label?: string | null;
+  stage: string;
+  upvotes: number;
+  downvotes: number;
+  my_vote: -1 | 0 | 1;
+  score: number;
+  attempts: number;
+  completion_rate: number;
+  avg_score_7d?: number | null;
+};
+
+export type DiscoverFeed = {
+  rankings: DiscoverRanking[];
+  has_more: boolean;
+  week_label: string;
+  stage: string;
+  page: number;
+  page_size: number;
+};
+
+export type DiscoverWeek = {
+  week_key: string;
+  label: string;
+  is_current: boolean;
+  has_rankings: boolean;
+};
+
+export type PublicVocabDeck = {
+  id: string;
+  title: string;
+  description: string;
+  level: string;
+  word_count: number;
+};
+
+export type PublicVocabDeckDetail = PublicVocabDeck & {
+  words: string[];
+};
+
+export type DeckImportResult = {
+  ok: boolean;
+  deck_id: string;
+  added: number;
+  skipped: number;
+  total: number;
+  note?: string;
+};
+
+export type DiscoverSampleItem = {
+  stem: string;
+  options: string[];
+};
+
+export type DiscoverDetail = DiscoverRanking & {
+  sample_item?: DiscoverSampleItem | null;
+  recommended_item_id?: string;
+  deck_id?: string;
 };
 
 function authHeaders(): HeadersInit {
@@ -206,10 +334,18 @@ export const api = {
 
   me: () => request<User>("/api/auth/me"),
 
-  startPractice: (n: number, skill = "grammar") =>
+  startPractice: (
+    n: number,
+    skill = "grammar",
+    opts?: {
+      listening_mode?: ListeningMode;
+      listening_source?: ListeningSource;
+      corpus_id?: string;
+    },
+  ) =>
     request<{ session_id: string; question: Question }>("/api/practice/start", {
       method: "POST",
-      body: JSON.stringify({ n, skill }),
+      body: JSON.stringify({ n, skill, ...opts }),
     }),
 
   answer: (sessionId: string, answer: number, latencyMs: number) =>
@@ -291,7 +427,16 @@ export const api = {
   lookupWord: (word: string) =>
     request<WordLookup>(`/api/vocabulary/lookup?word=${encodeURIComponent(word)}`),
 
-  wordbook: () => request<WordbookItem[]>("/api/vocabulary/wordbook"),
+  vocabSummary: () => request<VocabSummary>("/api/vocabulary/summary"),
+
+  wordbook: (params?: { limit?: number; offset?: number; source?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.limit) qs.set("limit", String(params.limit));
+    if (params?.offset) qs.set("offset", String(params.offset));
+    if (params?.source) qs.set("source", params.source);
+    const q = qs.toString();
+    return request<WordbookPage>(`/api/vocabulary/wordbook${q ? `?${q}` : ""}`);
+  },
 
   addToWordbook: (word: string, source?: string, context?: string) =>
     request<WordbookItem>("/api/vocabulary/wordbook", {
@@ -302,7 +447,8 @@ export const api = {
   removeFromWordbook: (id: string) =>
     request<{ ok: boolean }>(`/api/vocabulary/wordbook/${id}`, { method: "DELETE" }),
 
-  dueVocab: () => request<VocabReviewItem[]>("/api/vocabulary/due"),
+  dueVocab: (limit = 50) =>
+    request<VocabReviewPage>(`/api/vocabulary/due?limit=${limit}`),
 
   submitVocabReview: (wordId: string, remembered: boolean) =>
     request<{ ok: boolean }>(`/api/vocabulary/${wordId}/review`, {
@@ -310,12 +456,55 @@ export const api = {
       body: JSON.stringify({ remembered }),
     }),
 
+  enrichVocabWord: (wordId: string) =>
+    request<VocabReviewItem>(`/api/vocabulary/${wordId}/enrich`, { method: "POST" }),
+
   writingHistory: (page = 1, pageSize = 20) =>
     request<{ items: WritingAttempt[]; total: number; page: number; page_size: number }>(
       `/api/writing/history?page=${page}&page_size=${pageSize}`,
     ),
 
   speechCapabilities: () => request<SpeechCapabilities>("/api/speech/capabilities"),
+
+  listeningCorpus: () => request<ListeningCorpusItem[]>("/api/listening/corpus"),
+
+  createListeningCorpus: (body: {
+    title: string;
+    transcript: string;
+    source?: string;
+    source_label?: string;
+    difficulty?: number;
+    external_url?: string;
+    subtitle_cues?: SubtitleCue[];
+    questions?: {
+      stem: string;
+      options: string[];
+      answer: number;
+      explanation_zh?: string;
+    }[];
+  }) =>
+    request<ListeningCorpusItem>("/api/listening/corpus", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  deleteListeningCorpus: (id: string) =>
+    request<{ ok: boolean }>(`/api/listening/corpus/${id}`, { method: "DELETE" }),
+
+  uploadListeningAudio: (corpusId: string, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return uploadForm<{ ok: boolean; audio_url: string }>(
+      `/api/listening/corpus/${corpusId}/audio`,
+      form,
+    );
+  },
+
+  speak: (text: string, speed = 1) =>
+    request<SpeakResult>("/api/speech/speak", {
+      method: "POST",
+      body: JSON.stringify({ text, speed }),
+    }),
 
   speakingPrompts: () => request<SpeakingPrompt[]>("/api/speech/speaking/prompts"),
 
@@ -338,5 +527,52 @@ export const api = {
     request<TranslateResult>("/api/speech/translate", {
       method: "POST",
       body: JSON.stringify({ text, target }),
+    }),
+
+  publicVocabDecks: () =>
+    request<{ decks: PublicVocabDeck[] }>("/api/vocabulary/decks"),
+
+  publicVocabDeck: (id: string) =>
+    request<PublicVocabDeckDetail>(`/api/vocabulary/decks/${encodeURIComponent(id)}`),
+
+  importPublicDeck: (id: string) =>
+    request<DeckImportResult>(`/api/vocabulary/decks/${encodeURIComponent(id)}/import`, {
+      method: "POST",
+    }),
+
+  discoverWeeks: () =>
+    request<{ weeks: DiscoverWeek[] }>("/api/discover/weeks"),
+
+  discoverRefresh: () =>
+    request<{ ok: boolean; week_key: string; entries_written: number }>(
+      "/api/discover/refresh",
+      { method: "POST" },
+    ),
+
+  discoverFeed: (params?: {
+    week?: string;
+    skill?: string;
+    difficulty?: string;
+    stage?: string;
+    page?: number;
+    refresh?: boolean;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.week) qs.set("week", params.week);
+    if (params?.skill) qs.set("skill", params.skill);
+    if (params?.difficulty) qs.set("difficulty", params.difficulty);
+    if (params?.stage) qs.set("stage", params.stage);
+    if (params?.page) qs.set("page", String(params.page));
+    if (params?.refresh) qs.set("refresh", "true");
+    const query = qs.toString();
+    return request<DiscoverFeed>(`/api/discover/feed${query ? `?${query}` : ""}`);
+  },
+
+  discoverDetail: (id: string) => request<DiscoverDetail>(`/api/discover/${id}`),
+
+  discoverVote: (id: string, vote: -1 | 0 | 1) =>
+    request<{ ok: boolean }>(`/api/discover/${id}/vote`, {
+      method: "POST",
+      body: JSON.stringify({ vote }),
     }),
 };

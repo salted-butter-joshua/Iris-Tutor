@@ -1,0 +1,146 @@
+{
+  "passages": [
+    {
+      "id": "ted-growth-mindset",
+      "title": "The power of believing you can improve",
+      "source": "ted",
+      "source_label": "TED · 成长型思维",
+      "difficulty": 0.45,
+      "external_url": "https://www.ted.com/talks/carol_dweck_the_power_of_believing_that_you_can_improve",
+      "audio_url": null,
+      "transcript": "Carol Dweck studies why people succeed or fail. She found that students with a growth mindset believe abilities can be developed. When they struggle, they treat mistakes as signals to try a new strategy, not as proof they are not smart. Teachers who praise effort rather than talent help learners stay motivated during hard tasks.",
+      "subtitle_cues": [
+        {"start_ms": 0, "end_ms": 3800, "text": "Carol Dweck studies why people succeed or fail."},
+        {"start_ms": 3800, "end_ms": 9200, "text": "She found that students with a growth mindset believe abilities can be developed."},
+        {"start_ms": 9200, "end_ms": 15800, "text": "When they struggle, they treat mistakes as signals to try a new strategy, not as proof they are not smart."},
+        {"start_ms": 15800, "end_ms": 22000, "text": "Teachers who praise effort rather than talent help learners stay motivated during hard tasks."}
+      ],
+      "questions": [
+        {
+          "stem": "What does a growth mindset emphasize?",
+          "options": ["Talents are fixed at birth", "Abilities can be developed through effort", "Only grades matter in school", "Mistakes should be avoided completely"],
+          "answer": 1,
+          "explanation_zh": "文中指出 growth mindset 认为能力可以通过努力发展。",
+          "concept_code": "listening.main_idea"
+        },
+        {
+          "stem": "How do growth-mindset students view mistakes?",
+          "options": ["As proof they are not smart", "As reasons to quit", "As signals to try a new strategy", "As something teachers should ignore"],
+          "answer": 2,
+          "explanation_zh": "原文：mistakes as signals to try a new strategy。",
+          "concept_code": "listening.detail"
+        },
+        {
+          "stem": "What kind of praise helps learners stay motivated?",
+          "options": ["Praise for talent", "Praise for effort", "Praise for speed", "No praise at all"],
+          "answer": 1,
+          "explanation_zh": "Teachers who praise effort rather than talent…",
+          "concept_code": "listening.detail"
+        }
+      ]
+    },
+    {
+      "id": "ted-habits",
+      "title": "How small habits create remarkable results",
+      "source": "ted",
+      "source_label": "TED · 习惯养成",
+      "difficulty": 0.5,
+      "external_url": "https://www.ted.com/talks/james_clear_how_small_habits_can_make_a_big_difference",
+      "audio_url": null,
+      "transcript": "James Clear argues that habits are the compound interest of self-improvement. A one percent improvement each day seems tiny, but it adds up over months. The key is to make good behaviors obvious, attractive, easy, and satisfying. Environment design often beats willpower because your surroundings shape your defaults.",
+      "subtitle_cues": [
+        {"start_ms": 0, "end_ms": 4500, "text": "James Clear argues that habits are the compound interest of self-improvement."},
+        {"start_ms": 4500, "end_ms": 10000, "text": "A one percent improvement each day seems tiny, but it adds up over months."},
+        {"start_ms": 10000, "end_ms": 15500, "text": "The key is to make good behaviors obvious, attractive, easy, and satisfying."},
+        {"start_ms": 15500, "end_ms": 21000, "text": "Environment design often beats willpower because your surroundings shape your defaults."}
+      ],
+      "questions": [
+        {
+          "stem": "What metaphor does the speaker use for habits?",
+          "options": ["A lottery ticket", "Compound interest", "A sprint race", "A classroom exam"],
+          "answer": 1,
+          "explanation_zh": "habits are the compound interest of self-improvement",
+          "concept_code": "listening.detail"
+        },
+        {
+          "stem": "According to the passage, what often beats willpower?",
+          "options": ["Luck", "Environment design", "Longer working hours", "Avoiding all rewards"],
+          "answer": 1,
+          "explanation_zh": "Environment design often beats willpower",
+          "concept_code": "listening.inference"
+        }
+      ]
+    },
+    {
+      "id": "bbc-travel",
+      "title": "Why slow travel is making a comeback",
+      "source": "bbc",
+      "source_label": "BBC · 旅行",
+      "difficulty": 0.55,
+      "external_url": null,
+      "audio_url": null,
+      "transcript": "After years of rushing between airports, some travelers are choosing trains and ferries instead. Slow travel means fewer destinations but deeper contact with local food, language, and daily life. Critics say it costs more time, yet supporters argue it reduces stress and carbon emissions. Several European rail passes reported record sales last spring.",
+      "subtitle_cues": [
+        {"start_ms": 0, "end_ms": 5200, "text": "After years of rushing between airports, some travelers are choosing trains and ferries instead."},
+        {"start_ms": 5200, "end_ms": 11000, "text": "Slow travel means fewer destinations but deeper contact with local food, language, and daily life."},
+        {"start_ms": 11000, "end_ms": 16800, "text": "Critics say it costs more time, yet supporters argue it reduces stress and carbon emissions."},
+        {"start_ms": 16800, "end_ms": 21000, "text": "Several European rail passes reported record sales last spring."}
+      ],
+      "questions": [
+        {
+          "stem": "What is a feature of slow travel?",
+          "options": ["Visiting as many cities as possible in a week", "Deeper contact with local culture", "Flying only at night", "Avoiding all public transport"],
+          "answer": 1,
+          "explanation_zh": "fewer destinations but deeper contact with local food, language…",
+          "concept_code": "listening.detail"
+        },
+        {
+          "stem": "What benefit do supporters mention besides lower stress?",
+          "options": ["Higher hotel prices", "Reduced carbon emissions", "Shorter passport lines", "More airport lounges"],
+          "answer": 1,
+          "explanation_zh": "reduces stress and carbon emissions",
+          "concept_code": "listening.detail"
+        }
+      ]
+    },
+    {
+      "id": "ted-climate",
+      "title": "What individuals can do about climate change",
+      "source": "ted",
+      "source_label": "TED · 气候行动",
+      "difficulty": 0.6,
+      "external_url": "https://www.ted.com/talks/katharine_hayhoe_the_most_important_thing_you_can_do_to_fight_climate_change_talk_about_it",
+      "audio_url": null,
+      "transcript": "The speaker insists individual actions matter, even when problems feel global. Reducing food waste, choosing renewable electricity, and voting for climate policies all send market signals. However, she warns against guilt that paralyzes people; collective action starts with informed choices. Schools that teach energy literacy see students influencing family behavior at home.",
+      "subtitle_cues": [
+        {"start_ms": 0, "end_ms": 4800, "text": "The speaker insists individual actions matter, even when problems feel global."},
+        {"start_ms": 4800, "end_ms": 11200, "text": "Reducing food waste, choosing renewable electricity, and voting for climate policies all send market signals."},
+        {"start_ms": 11200, "end_ms": 17500, "text": "However, she warns against guilt that paralyzes people; collective action starts with informed choices."},
+        {"start_ms": 17500, "end_ms": 23000, "text": "Schools that teach energy literacy see students influencing family behavior at home."}
+      ],
+      "questions": [
+        {
+          "stem": "Which action is mentioned as sending market signals?",
+          "options": ["Ignoring elections", "Choosing renewable electricity", "Buying more single-use plastic", "Avoiding all travel forever"],
+          "answer": 1,
+          "explanation_zh": "choosing renewable electricity… send market signals",
+          "concept_code": "listening.detail"
+        },
+        {
+          "stem": "What risk does the speaker warn about?",
+          "options": ["Guilt that paralyzes people", "Too much scientific data", "Children learning too fast", "Markets becoming too efficient"],
+          "answer": 0,
+          "explanation_zh": "warns against guilt that paralyzes people",
+          "concept_code": "listening.detail"
+        },
+        {
+          "stem": "What happens in schools that teach energy literacy?",
+          "options": ["Students skip science class", "Students influence family behavior", "Teachers stop using electricity", "Families move abroad"],
+          "answer": 1,
+          "explanation_zh": "students influencing family behavior at home",
+          "concept_code": "listening.detail"
+        }
+      ]
+    }
+  ]
+}

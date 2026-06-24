@@ -6,8 +6,8 @@ from typing import Annotated, Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
-from ..deps import get_current_user, get_llm, get_store, get_pronunciation, get_stt
-from ..schemas import PronunciationOut, SpeechCapabilitiesOut, TranscriptOut, TranslateOut
+from ..deps import get_current_user, get_llm, get_store, get_pronunciation, get_stt, get_tts
+from ..schemas import PronunciationOut, SpeakOut, SpeechCapabilitiesOut, TranscriptOut, TranslateOut
 
 router = APIRouter(prefix="/api/speech", tags=["speech"])
 
@@ -45,11 +45,31 @@ def speech_capabilities(
     user: Annotated[dict, Depends(get_current_user)],
     stt=Depends(get_stt),
     pronunciation=Depends(get_pronunciation),
+    tts=Depends(get_tts),
 ):
     return SpeechCapabilitiesOut(
         stt_server=stt.has_server_provider(),
         pronunciation_server=pronunciation.provider.available(),
+        tts_server=tts.enabled(),
     )
+
+
+class SpeakRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+    speed: float = Field(default=1.0, ge=0.5, le=2.0)
+
+
+@router.post("/speak", response_model=SpeakOut)
+def speak_text(
+    body: SpeakRequest,
+    user: Annotated[dict, Depends(get_current_user)],
+    tts=Depends(get_tts),
+):
+    """带读 / 示范发音：优先 Kokoro / MiniMax，失败时前端降级 Web Speech。"""
+    ref = tts.synthesize(body.text.strip(), speed=body.speed)
+    if not ref:
+        raise HTTPException(503, "服务端 TTS 不可用")
+    return SpeakOut(url=ref.url, voice=ref.voice, speed=ref.speed)
 
 
 @router.get("/speaking/prompts", response_model=list[SpeakingPromptOut])

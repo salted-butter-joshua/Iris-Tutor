@@ -6,12 +6,14 @@ import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
 import { Button } from "@/components/Button";
 import { EmptyState } from "@/components/EmptyState";
+import { DictationFeedback } from "@/components/DictationFeedback";
 import { FeedbackPanel } from "@/components/FeedbackPanel";
 import { TranscriptPanel } from "@/components/TranscriptPanel";
+import { ListeningStartPanel } from "@/components/ListeningStartPanel";
 import { PracticeGeneratingState } from "@/components/PracticeGeneratingState";
 import { QuestionCard } from "@/components/QuestionCard";
 import { useAuth } from "@/lib/auth";
-import { api, GradeResult, Question, Stats } from "@/lib/api";
+import { api, GradeResult, ListeningMode, ListeningSource, Question, Stats } from "@/lib/api";
 import { isPracticeSkillAvailable, SKILL_LABELS } from "@/lib/skills";
 
 export default function SkillPracticePage() {
@@ -55,32 +57,54 @@ export default function SkillPracticePage() {
   };
 
   const isWriting = skill === "writing";
+  const itemType = question?.payload.item_type;
+  const isDictation = itemType === "dictation";
+  const isPassive = itemType === "passive";
+  const needsText = isWriting || isDictation;
 
-  const start = useCallback(async (n: number) => {
-    setError("");
-    setGenerating(true);
-    resetRound();
-    try {
-      const res = await api.startPractice(n, skill);
-      setSessionId(res.session_id);
-      setQuestion(res.question);
-      setStartedAt(Date.now());
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "出题失败");
-    } finally {
-      setGenerating(false);
-    }
-  }, [skill]);
+  const start = useCallback(
+    async (
+      n: number,
+      listeningOpts?: {
+        listening_mode: ListeningMode;
+        listening_source: ListeningSource;
+        corpus_id?: string;
+      },
+    ) => {
+      setError("");
+      setGenerating(true);
+      resetRound();
+      try {
+        const res = await api.startPractice(
+          n,
+          skill,
+          skill === "listening" ? listeningOpts : undefined,
+        );
+        setSessionId(res.session_id);
+        setQuestion(res.question);
+        setStartedAt(Date.now());
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "出题失败");
+      } finally {
+        setGenerating(false);
+      }
+    },
+    [skill],
+  );
 
   const handleSubmit = async () => {
     if (!sessionId || busy) return;
-    if (isWriting ? !text.trim() : selected === null) return;
+    if (isPassive) {
+      /* 纯听：无需输入 */
+    } else if (needsText ? !text.trim() : selected === null) return;
     setBusy(true);
     setError("");
     try {
-      const res = isWriting
-        ? await api.answerText(sessionId, text, Date.now() - startedAt)
-        : await api.answer(sessionId, selected as number, Date.now() - startedAt);
+      const latency = Date.now() - startedAt;
+      const res =
+        isPassive || needsText
+          ? await api.answerText(sessionId, isPassive ? "" : text, latency)
+          : await api.answer(sessionId, selected as number, latency);
       setSubmitted(true);
       setResult(res.result);
       if (res.done) {
@@ -127,7 +151,7 @@ export default function SkillPracticePage() {
         {isWriting
           ? "用英文写作，Iris 即时批改打分"
           : skill === "listening"
-            ? "听录音作答，即时反馈"
+            ? "选择模式与语料，听录音作答"
             : "点选答案，即时反馈"}
       </p>
 
@@ -140,33 +164,41 @@ export default function SkillPracticePage() {
           action={<Button onClick={resetRound}>再来一组</Button>}
         />
       ) : !question && !generating ? (
-        <div className="mt-8 space-y-6">
-          <EmptyState
-            title="准备好开始了吗？"
-            description="Iris 会根据你的能力自适应出题难度"
+        skill === "listening" ? (
+          <ListeningStartPanel
+            questionCount={questionCount}
+            onQuestionCount={setQuestionCount}
+            onStart={(opts) => start(questionCount, opts)}
           />
-          <div className="flex justify-center gap-2">
-            {[5, 10].map((n) => (
-              <button
-                key={n}
-                type="button"
-                onClick={() => setQuestionCount(n)}
-                className={`rounded-xl px-4 py-2 text-sm font-medium ${
-                  questionCount === n
-                    ? "bg-iris-600 text-white"
-                    : "border border-stone-200 bg-white text-stone-600"
-                }`}
-              >
-                {n} 题
-              </button>
-            ))}
+        ) : (
+          <div className="mt-8 space-y-6">
+            <EmptyState
+              title="准备好开始了吗？"
+              description="Iris 会根据你的能力自适应出题难度"
+            />
+            <div className="flex justify-center gap-2">
+              {[5, 10].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => setQuestionCount(n)}
+                  className={`rounded-xl px-4 py-2 text-sm font-medium ${
+                    questionCount === n
+                      ? "bg-iris-600 text-white"
+                      : "border border-stone-200 bg-white text-stone-600"
+                  }`}
+                >
+                  {n} 题
+                </button>
+              ))}
+            </div>
+            <div className="flex justify-center">
+              <Button onClick={() => start(questionCount)} className="px-8 py-3 text-base">
+                开始练习
+              </Button>
+            </div>
           </div>
-          <div className="flex justify-center">
-            <Button onClick={() => start(questionCount)} className="px-8 py-3 text-base">
-              开始练习
-            </Button>
-          </div>
-        </div>
+        )
       ) : generating ? (
         <PracticeGeneratingState onCancel={() => setGenerating(false)} />
       ) : question ? (
@@ -180,7 +212,13 @@ export default function SkillPracticePage() {
             text={text}
             onTextChange={setText}
           />
-          {submitted && result && <FeedbackPanel result={result} />}
+          {submitted && result && (
+            isDictation ? (
+              <DictationFeedback result={result} />
+            ) : (
+              <FeedbackPanel result={result} />
+            )
+          )}
           {submitted && result?.transcript && skill === "listening" && (
             <TranscriptPanel transcript={result.transcript} />
           )}
@@ -188,10 +226,22 @@ export default function SkillPracticePage() {
             {!submitted ? (
               <Button
                 className="flex-1"
-                disabled={busy || (isWriting ? !text.trim() : selected === null)}
+                disabled={busy || (needsText ? !text.trim() : isPassive ? false : selected === null)}
                 onClick={handleSubmit}
               >
-                {busy ? (isWriting ? "批改中…" : "判分中…") : isWriting ? "提交作文" : "提交答案"}
+                {busy
+                  ? isDictation
+                    ? "评分中…"
+                    : isWriting
+                      ? "批改中…"
+                      : "判分中…"
+                  : isPassive
+                    ? "听完了，继续"
+                    : isDictation
+                      ? "提交听写"
+                      : isWriting
+                        ? "提交作文"
+                        : "提交答案"}
               </Button>
             ) : pendingNext ? (
               <Button className="flex-1" onClick={goNext}>

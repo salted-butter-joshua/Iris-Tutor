@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
 import { Button } from "@/components/Button";
@@ -22,12 +22,28 @@ const SKILL_OPTIONS = [
 type LibraryTab = "items" | "writing";
 
 export default function LibraryPage() {
+  return (
+    <Suspense fallback={null}>
+      <LibraryPageInner />
+    </Suspense>
+  );
+}
+
+function LibraryPageInner() {
   const { user, loading } = useAuth();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [libraryTab, setLibraryTab] = useState<LibraryTab>("items");
   const [skill, setSkill] = useState("");
   const [q, setQ] = useState("");
   const [conceptCode, setConceptCode] = useState("");
+
+  useEffect(() => {
+    const s = searchParams.get("skill");
+    const c = searchParams.get("concept_code");
+    if (s) setSkill(s);
+    if (c) setConceptCode(c);
+  }, [searchParams]);
   const [items, setItems] = useState<LibraryItem[]>([]);
   const [total, setTotal] = useState(0);
   const [writing, setWriting] = useState<WritingAttempt[]>([]);

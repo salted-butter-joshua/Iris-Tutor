@@ -32,12 +32,12 @@ RUN pip install --no-cache-dir \
     fastapi "uvicorn[standard]" kokoro soundfile numpy lameenc \
     -i "${PIP_INDEX}"
 
-# misaki G2P 依赖;构建期装好,避免运行时 spacy.cli.download
-RUN pip install --no-cache-dir \
-    "https://ghfast.top/https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" \
-    || pip install --no-cache-dir \
-    "https://mirror.ghproxy.com/https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" \
-    || python -m spacy download en_core_web_sm
+# misaki G2P 需要 en_core_web_sm —— 语言模型在 GitHub Releases,不在清华 PyPI。
+# 使用仓库内 vendored wheel（须保留完整文件名,否则 pip 报 invalid wheel filename）。
+COPY docker/vendor/en_core_web_sm-3.8.0-py3-none-any.whl /tmp/
+RUN pip install --no-cache-dir spacy -i "${PIP_INDEX}" \
+ && pip install --no-cache-dir /tmp/en_core_web_sm-3.8.0-py3-none-any.whl \
+ && rm -f /tmp/en_core_web_sm-3.8.0-py3-none-any.whl
 
 COPY scripts/kokoro_server.py /app/kokoro_server.py
 

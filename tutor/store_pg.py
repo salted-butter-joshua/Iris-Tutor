@@ -385,14 +385,85 @@ class PostgresStore:
             )
         return wid
 
-    def list_user_words(self, user_id: str, *, limit: int = 200) -> list[dict]:
+    def add_user_words_batch(self, user_id: str, words: list[dict]) -> int:
+        n = 0
+        with self._conn() as conn, conn.cursor() as cur:
+            for word in words:
+                wid = word.get("id") or _uid()
+                nxt = word.get("next_review")
+                if isinstance(nxt, str):
+                    nxt_dt = datetime.fromisoformat(nxt.replace("Z", "+00:00"))
+                elif isinstance(nxt, datetime):
+                    nxt_dt = nxt
+                else:
+                    nxt_dt = _now()
+                cur.execute(
+                    "INSERT INTO user_words(id,user_id,word,definition,source,context,box,"
+                    "review_count,next_review,created_at) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
+                    "ON CONFLICT(user_id, word) DO UPDATE SET "
+                    "definition=EXCLUDED.definition, source=EXCLUDED.source, context=EXCLUDED.context",
+                    (
+                        wid, user_id, word["word"].lower(), Jsonb(word["definition"]),
+                        word.get("source"), word.get("context"), word.get("box", 1),
+                        word.get("review_count", 0), nxt_dt, _now(),
+                    ),
+                )
+                n += 1
+        return n
+
+    def update_user_word_definition(self, word_id: str, definition: dict) -> None:
         with self._conn() as conn, conn.cursor() as cur:
             cur.execute(
-                "SELECT * FROM user_words WHERE user_id=%s ORDER BY created_at DESC LIMIT %s",
-                (user_id, limit),
+                "UPDATE user_words SET definition=%s WHERE id=%s",
+                (Jsonb(definition), word_id),
+            )
+
+    def get_user_word(self, user_id: str, word_id: str) -> Optional[dict]:
+        with self._conn() as conn, conn.cursor() as cur:
+            cur.execute(
+                "SELECT * FROM user_words WHERE user_id=%s AND id=%s",
+                (user_id, word_id),
+            )
+            row = cur.fetchone()
+        return dict(row) if row else None
+
+    def list_user_words(
+        self,
+        user_id: str,
+        *,
+        limit: int = 200,
+        offset: int = 0,
+        source_prefix: str | None = None,
+    ) -> list[dict]:
+        conditions = ["user_id=%s"]
+        params: list = [user_id]
+        if source_prefix:
+            conditions.append("source LIKE %s")
+            params.append(f"{source_prefix}%")
+        where = " AND ".join(conditions)
+        params.extend([limit, offset])
+        with self._conn() as conn, conn.cursor() as cur:
+            cur.execute(
+                f"SELECT * FROM user_words WHERE {where} ORDER BY created_at DESC LIMIT %s OFFSET %s",
+                params,
             )
             rows = cur.fetchall()
         return [dict(r) for r in rows]
+
+    def count_user_words(self, user_id: str, *, source_prefix: str | None = None) -> int:
+        conditions = ["user_id=%s"]
+        params: list = [user_id]
+        if source_prefix:
+            conditions.append("source LIKE %s")
+            params.append(f"{source_prefix}%")
+        where = " AND ".join(conditions)
+        with self._conn() as conn, conn.cursor() as cur:
+            cur.execute(
+                f"SELECT COUNT(*) AS cnt FROM user_words WHERE {where}",
+                params,
+            )
+            row = cur.fetchone()
+        return int(row["cnt"])
 
     def due_user_words(self, user_id: str, now: datetime, limit: int) -> list[dict]:
         with self._conn() as conn, conn.cursor() as cur:
@@ -446,3 +517,61 @@ class PostgresStore:
                 "ON CONFLICT(cache_key) DO UPDATE SET data=EXCLUDED.data, updated_at=EXCLUDED.updated_at",
                 (key, Jsonb(data), _now()),
             )
+
+    # ---- 听力语料库 ----
+    def list_listening_corpus(self, user_id: str | None = None) -> list[dict]:
+        with self._conn() as conn, conn.cursor() as cur:
+            cur.execute("SELECT * FROM listening_corpus ORDER BY created_at DESC")
+            rows = cur.fetchall()
+        return [dict(r) for r in rows]
+
+    def get_listening_corpus(self, corpus_id: str) -> dict | None:
+        with self._conn() as conn, conn.cursor() as cur:
+            cur.execute("SELECT * FROM listening_corpus WHERE id=%s", (corpus_id,))
+            row = cur.fetchone()
+        return dict(row) if row else None
+
+    def save_listening_corpus(self, row: dict) -> str:
+        cid = row.get("id") or _uid()
+        now = _now()
+        with self._conn() as conn, conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO listening_corpus("
+                "id,owner_id,title,source,source_label,difficulty,transcript,"
+                "audio_url,external_url,subtitle_cues,questions,created_at,updated_at"
+                ") VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
+                "ON CONFLICT(id) DO UPDATE SET "
+                "title=EXCLUDED.title, source=EXCLUDED.source, source_label=EXCLUDED.source_label, "
+                "difficulty=EXCLUDED.difficulty, transcript=EXCLUDED.transcript, "
+                "audio_url=EXCLUDED.audio_url, external_url=EXCLUDED.external_url, "
+                "subtitle_cues=EXCLUDED.subtitle_cues, questions=EXCLUDED.questions, "
+                "updated_at=EXCLUDED.updated_at",
+                (
+                    cid, row["owner_id"], row["title"], row.get("source", "custom"),
+                    row.get("source_label", "我的语料"), float(row.get("difficulty", 0.5)),
+                    row["transcript"], row.get("audio_url"), row.get("external_url"),
+                    Jsonb(row.get("subtitle_cues") or []),
+                    Jsonb(row.get("questions") or []),
+                    now, now,
+                ),
+            )
+        return cid
+
+    def delete_listening_corpus(self, corpus_id: str, user_id: str) -> bool:
+        with self._conn() as conn, conn.cursor() as cur:
+            cur.execute(
+                "DELETE FROM listening_corpus WHERE id=%s AND owner_id=%s RETURNING id",
+                (corpus_id, user_id),
+            )
+            row = cur.fetchone()
+        return row is not None
+
+    def update_listening_corpus_audio(self, corpus_id: str, user_id: str, audio_url: str) -> bool:
+        with self._conn() as conn, conn.cursor() as cur:
+            cur.execute(
+                "UPDATE listening_corpus SET audio_url=%s, updated_at=%s "
+                "WHERE id=%s AND owner_id=%s RETURNING id",
+                (audio_url, _now(), corpus_id, user_id),
+            )
+            row = cur.fetchone()
+        return row is not None

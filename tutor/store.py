@@ -117,6 +117,35 @@ class SqliteStore:
           cache_key TEXT PRIMARY KEY, data TEXT NOT NULL, updated_at TEXT NOT NULL
         );
         """)
+        self.conn.executescript("""
+        CREATE TABLE IF NOT EXISTS discover_candidates (
+          id TEXT PRIMARY KEY, concept_code TEXT NOT NULL, skill TEXT NOT NULL,
+          difficulty REAL NOT NULL DEFAULT 0.5, title TEXT NOT NULL, summary TEXT,
+          catalog_label TEXT, sample_item_id TEXT, stage TEXT NOT NULL DEFAULT 'published',
+          created_by TEXT, created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS discover_votes (
+          user_id TEXT NOT NULL, candidate_id TEXT NOT NULL, vote INTEGER NOT NULL,
+          updated_at TEXT NOT NULL, PRIMARY KEY (user_id, candidate_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_discover_skill ON discover_candidates (skill, stage);
+        CREATE TABLE IF NOT EXISTS listening_corpus (
+          id TEXT PRIMARY KEY,
+          owner_id TEXT NOT NULL,
+          title TEXT NOT NULL,
+          source TEXT NOT NULL DEFAULT 'custom',
+          source_label TEXT,
+          difficulty REAL NOT NULL DEFAULT 0.5,
+          transcript TEXT NOT NULL,
+          audio_url TEXT,
+          external_url TEXT,
+          subtitle_cues TEXT NOT NULL DEFAULT '[]',
+          questions TEXT NOT NULL DEFAULT '[]',
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_listening_corpus_owner ON listening_corpus (owner_id);
+        """)
 
     def close(self) -> None:
         with self._lock:
@@ -401,10 +430,65 @@ class SqliteStore:
         return wid
 
     @_locked
-    def list_user_words(self, user_id: str, *, limit: int = 200) -> list[dict]:
+    def add_user_words_batch(self, user_id: str, words: list[dict]) -> int:
+        n = 0
+        for word in words:
+            wid = word.get("id") or _uid()
+            self.conn.execute(
+                "INSERT INTO user_words(id,user_id,word,definition,source,context,box,"
+                "review_count,next_review,created_at) VALUES(?,?,?,?,?,?,?,?,?,?) "
+                "ON CONFLICT(user_id, word) DO UPDATE SET "
+                "definition=excluded.definition, source=excluded.source, context=excluded.context",
+                (
+                    wid, user_id, word["word"].lower(),
+                    json.dumps(word["definition"], ensure_ascii=False),
+                    word.get("source"), word.get("context"), word.get("box", 1),
+                    word.get("review_count", 0), word.get("next_review") or _now(), _now(),
+                ),
+            )
+            n += 1
+        self.conn.commit()
+        return n
+
+    @_locked
+    def update_user_word_definition(self, word_id: str, definition: dict) -> None:
+        self.conn.execute(
+            "UPDATE user_words SET definition=? WHERE id=?",
+            (json.dumps(definition, ensure_ascii=False), word_id),
+        )
+        self.conn.commit()
+
+    @_locked
+    def get_user_word(self, user_id: str, word_id: str) -> Optional[dict]:
+        row = self.conn.execute(
+            "SELECT * FROM user_words WHERE user_id=? AND id=?",
+            (user_id, word_id),
+        ).fetchone()
+        if not row:
+            return None
+        d = dict(row)
+        d["definition"] = json.loads(d["definition"])
+        return d
+
+    @_locked
+    def list_user_words(
+        self,
+        user_id: str,
+        *,
+        limit: int = 200,
+        offset: int = 0,
+        source_prefix: str | None = None,
+    ) -> list[dict]:
+        conditions = ["user_id=?"]
+        params: list = [user_id]
+        if source_prefix:
+            conditions.append("source LIKE ?")
+            params.append(f"{source_prefix}%")
+        where = " AND ".join(conditions)
+        params.extend([limit, offset])
         rows = self.conn.execute(
-            "SELECT * FROM user_words WHERE user_id=? ORDER BY created_at DESC LIMIT ?",
-            (user_id, limit),
+            f"SELECT * FROM user_words WHERE {where} ORDER BY created_at DESC LIMIT ? OFFSET ?",
+            params,
         ).fetchall()
         out = []
         for row in rows:
@@ -443,11 +527,23 @@ class SqliteStore:
         return cur.rowcount > 0
 
     @_locked
+    def count_user_words(self, user_id: str, *, source_prefix: str | None = None) -> int:
+        conditions = ["user_id=?"]
+        params: list = [user_id]
+        if source_prefix:
+            conditions.append("source LIKE ?")
+            params.append(f"{source_prefix}%")
+        where = " AND ".join(conditions)
+        row = self.conn.execute(
+            f"SELECT COUNT(*) AS cnt FROM user_words WHERE {where}",
+            params,
+        ).fetchone()
+        return int(row["cnt"])
+
+    @_locked
     def vocab_stats(self, user_id: str) -> dict:
         now = _now()
-        total = int(self.conn.execute(
-            "SELECT COUNT(*) AS cnt FROM user_words WHERE user_id=?", (user_id,),
-        ).fetchone()["cnt"])
+        total = self.count_user_words(user_id)
         due = int(self.conn.execute(
             "SELECT COUNT(*) AS cnt FROM user_words WHERE user_id=? AND next_review<=?",
             (user_id, now),
@@ -469,3 +565,74 @@ class SqliteStore:
             (key, json.dumps(data, ensure_ascii=False), _now()),
         )
         self.conn.commit()
+
+    # ---- 听力语料库 ----
+    @_locked
+    def list_listening_corpus(self, user_id: str | None = None) -> list[dict]:
+        rows = self.conn.execute(
+            "SELECT * FROM listening_corpus ORDER BY created_at DESC",
+        ).fetchall()
+        out = []
+        for row in rows:
+            d = dict(row)
+            d["subtitle_cues"] = json.loads(d.get("subtitle_cues") or "[]")
+            d["questions"] = json.loads(d.get("questions") or "[]")
+            out.append(d)
+        return out
+
+    @_locked
+    def get_listening_corpus(self, corpus_id: str) -> dict | None:
+        row = self.conn.execute(
+            "SELECT * FROM listening_corpus WHERE id=?", (corpus_id,),
+        ).fetchone()
+        if not row:
+            return None
+        d = dict(row)
+        d["subtitle_cues"] = json.loads(d.get("subtitle_cues") or "[]")
+        d["questions"] = json.loads(d.get("questions") or "[]")
+        return d
+
+    @_locked
+    def save_listening_corpus(self, row: dict) -> str:
+        cid = row.get("id") or _uid()
+        now = _now()
+        self.conn.execute(
+            "INSERT INTO listening_corpus("
+            "id,owner_id,title,source,source_label,difficulty,transcript,"
+            "audio_url,external_url,subtitle_cues,questions,created_at,updated_at"
+            ") VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) "
+            "ON CONFLICT(id) DO UPDATE SET "
+            "title=excluded.title, source=excluded.source, source_label=excluded.source_label, "
+            "difficulty=excluded.difficulty, transcript=excluded.transcript, "
+            "audio_url=excluded.audio_url, external_url=excluded.external_url, "
+            "subtitle_cues=excluded.subtitle_cues, questions=excluded.questions, "
+            "updated_at=excluded.updated_at",
+            (
+                cid, row["owner_id"], row["title"], row.get("source", "custom"),
+                row.get("source_label", "我的语料"), float(row.get("difficulty", 0.5)),
+                row["transcript"], row.get("audio_url"), row.get("external_url"),
+                json.dumps(row.get("subtitle_cues") or [], ensure_ascii=False),
+                json.dumps(row.get("questions") or [], ensure_ascii=False),
+                now, now,
+            ),
+        )
+        self.conn.commit()
+        return cid
+
+    @_locked
+    def delete_listening_corpus(self, corpus_id: str, user_id: str) -> bool:
+        cur = self.conn.execute(
+            "DELETE FROM listening_corpus WHERE id=? AND owner_id=?",
+            (corpus_id, user_id),
+        )
+        self.conn.commit()
+        return cur.rowcount > 0
+
+    @_locked
+    def update_listening_corpus_audio(self, corpus_id: str, user_id: str, audio_url: str) -> bool:
+        cur = self.conn.execute(
+            "UPDATE listening_corpus SET audio_url=?, updated_at=? WHERE id=? AND owner_id=?",
+            (audio_url, _now(), corpus_id, user_id),
+        )
+        self.conn.commit()
+        return cur.rowcount > 0

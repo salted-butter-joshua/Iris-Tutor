@@ -1,0 +1,68 @@
+{
+  "decks": [
+    {
+      "id": "daily_english",
+      "title": "日常高频 500 词",
+      "description": "NGSL 按词频前 500，日常交流必备",
+      "level": "A2",
+      "words_file": "decks/daily_english.txt",
+      "word_count": 500
+    },
+    {
+      "id": "cet4_core",
+      "title": "四级核心词汇",
+      "description": "NGSL 1.2 全表 2809 词，覆盖通用英语约 92%",
+      "level": "B1",
+      "words_file": "decks/cet4_core.txt",
+      "word_count": 2809
+    },
+    {
+      "id": "cet6_core",
+      "title": "六级拓展词汇",
+      "description": "Google Books 词频第 2501–4000 词，适合六级与进阶阅读",
+      "level": "B2",
+      "words_file": "decks/cet6_core.txt",
+      "word_count": 1500
+    },
+    {
+      "id": "ielts_academic",
+      "title": "雅思学术词汇",
+      "description": "NAWL + AWL 去重共 1438 词",
+      "level": "B2",
+      "words_file": "decks/ielts_academic.txt",
+      "word_count": 1438
+    },
+    {
+      "id": "academic",
+      "title": "学术英语 AWL",
+      "description": "Academic Word List 570 词族核心词",
+      "level": "B2",
+      "words_file": "decks/academic.txt",
+      "word_count": 570
+    },
+    {
+      "id": "business",
+      "title": "商务英语词汇",
+      "description": "商务场景高频词（基于 Google 10k 筛选）",
+      "level": "B1",
+      "words_file": "decks/business.txt",
+      "word_count": 291
+    },
+    {
+      "id": "travel",
+      "title": "旅行英语词汇",
+      "description": "出行、住宿、机场场景常用词",
+      "level": "A2",
+      "words_file": "decks/travel.txt",
+      "word_count": 267
+    },
+    {
+      "id": "tech_startup",
+      "title": "科技与互联网词汇",
+      "description": "产品、互联网与科技语境常用词",
+      "level": "B1",
+      "words_file": "decks/tech_startup.txt",
+      "word_count": 299
+    }
+  ]
+}

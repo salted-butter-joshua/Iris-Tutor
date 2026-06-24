@@ -18,6 +18,9 @@ class PracticeState(TypedDict, total=False):
     last_result: Optional[dict[str, Any]]
     phase: Literal["generating", "ready", "feedback", "done"]
     error: Optional[str]
+    listening_mode: Optional[str]
+    listening_source: Optional[str]
+    corpus_id: Optional[str]
 
 
 class ChatState(TypedDict, total=False):

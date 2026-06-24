@@ -10,6 +10,7 @@ import { ChatBubble } from "@/components/ChatBubble";
 import { CorrectionCard } from "@/components/CorrectionCard";
 import { LiveTranscriptPanel } from "@/components/LiveTranscriptPanel";
 import { MicButton } from "@/components/MicButton";
+import { MicEnvironmentBanner } from "@/components/MicEnvironmentBanner";
 import { useAuth } from "@/lib/auth";
 import { api, SpeakingPrompt } from "@/lib/api";
 import {
@@ -17,9 +18,10 @@ import {
   browserSTTSupported,
   getMicDiagnostics,
   probeMicAccess,
-  speakEnglish,
+  playEnglish,
   startBrowserRecognition,
   stopSpeaking,
+  warmSpeechSynthesis,
 } from "@/lib/speech";
 import { loadUserPrefs, MIC_PRIVACY_TEXT, saveUserPrefs } from "@/lib/userPrefs";
 
@@ -45,6 +47,7 @@ export default function SpeakingPracticePage() {
   const [prefs, setPrefs] = useState(loadUserPrefs());
   const [showConsent, setShowConsent] = useState(false);
   const [sttServer, setSttServer] = useState(false);
+  const [ttsServer, setTtsServer] = useState(false);
   const stopRecRef = useRef<(() => void) | null>(null);
   const recorderRef = useRef<AudioRecorder | null>(null);
   const spokenRef = useRef("");
@@ -54,9 +57,19 @@ export default function SpeakingPracticePage() {
   }, [user, loading, router]);
 
   useEffect(() => {
+    warmSpeechSynthesis();
+  }, []);
+
+  useEffect(() => {
     if (!user) return;
     api.speakingPrompts().then(setPrompts).catch(() => {});
-    api.speechCapabilities().then((c) => setSttServer(c.stt_server)).catch(() => {});
+    api
+      .speechCapabilities()
+      .then((c) => {
+        setSttServer(c.stt_server);
+        setTtsServer(c.tts_server);
+      })
+      .catch(() => {});
     const p = loadUserPrefs();
     setPrefs(p);
     if (!p.micConsented || !p.micBrowserGranted) setShowConsent(true);
@@ -93,7 +106,7 @@ export default function SpeakingPracticePage() {
       }
     }
     try {
-      await speakEnglish(text);
+      await playEnglish(text, 1, ttsServer);
     } catch (e) {
       setError(e instanceof Error ? e.message : "朗读失败");
     } finally {
@@ -244,6 +257,8 @@ export default function SpeakingPracticePage() {
           </Link>
         </div>
       </div>
+
+      <MicEnvironmentBanner className="mt-4" />
 
       {prompts.length > 1 && (
         <div className="mt-4 flex flex-wrap gap-2">

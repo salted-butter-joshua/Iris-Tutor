@@ -67,6 +67,92 @@ function Invoke-External {
     Write-Log "OK: $StepName" Green
 }
 
+function Merge-DeployHostIntoDotEnv {
+    param([string]$DeployHost, [string]$EnvPath)
+    $lines = @()
+    if (Test-Path $EnvPath) {
+        $raw = [System.IO.File]::ReadAllText($EnvPath)
+        $raw = $raw.TrimStart([char]0xFEFF)
+        $lines = $raw -split "`r?`n"
+    }
+    $map = [ordered]@{}
+    foreach ($line in $lines) {
+        if ($line -match '^\s*#' -or $line -match '^\s*$') { continue }
+        $kv = $line -split '=', 2
+        if ($kv.Count -eq 2) {
+            $key = $kv[0].Trim().TrimStart([char]0xFEFF)
+            $map[$key] = $kv[1].Trim().TrimEnd("`r")
+        }
+    }
+    $map['DEPLOY_HOST'] = $DeployHost
+    if (-not $map.Contains('MINIMAX_API_KEY')) {
+        $map['MINIMAX_API_KEY'] = ''
+    }
+    $out = [System.Collections.Generic.List[string]]::new()
+    if (-not (Test-Path $EnvPath)) {
+        $out.Add("# auto from deploy.env - set MINIMAX_API_KEY")
+    }
+    foreach ($k in $map.Keys) {
+        $out.Add("${k}=$($map[$k])")
+    }
+    $dir = Split-Path -Parent $EnvPath
+    if ($dir -and -not (Test-Path $dir)) {
+        New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    }
+    $utf8NoBom = New-Object System.Text.UTF8Encoding $false
+    $text = ($out -join "`n") + "`n"
+    [System.IO.File]::WriteAllText($EnvPath, $text, $utf8NoBom)
+    Write-Log "Merged DEPLOY_HOST=$DeployHost into .env (UTF-8 no BOM, LF)" DarkGray
+}
+
+function New-DeployTarball {
+    param(
+        [string]$ProjectRoot,
+        [string]$OutputPath
+    )
+    $excludes = @(
+        "./web/node_modules",
+        "./web/.next",
+        "./.git",
+        "./.venv",
+        "./venv",
+        "./.env",
+        "./.env.local",
+        "./deploy.env",
+        "./scripts/logs",
+        "./scripts/deploy.tgz",
+        "./tutor.db",
+        "./tutor.db-wal",
+        "./tutor.db-shm",
+        "./.cursor"
+    )
+    $tarArgs = @("-czf", $OutputPath)
+    foreach ($pattern in $excludes) {
+        $tarArgs += @("--exclude", $pattern)
+    }
+    $tarArgs += "."
+
+    Push-Location $ProjectRoot
+    try {
+        $stderr = & tar.exe @tarArgs 2>&1
+        $code = $LASTEXITCODE
+        if ($stderr) {
+            $text = ($stderr | ForEach-Object {
+                if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.Exception.Message } else { $_ }
+            } | Out-String).Trim()
+            if ($text) { Write-Log "tar: $text" DarkGray }
+        }
+        if ($code -ne 0) {
+            throw "tar pack failed (exit $code). Close local API/DB if files are locked."
+        }
+        if (-not (Test-Path $OutputPath)) {
+            throw "tar did not create output file: $OutputPath"
+        }
+    } finally {
+        Pop-Location
+    }
+}
+
 $DeployEnv = Join-Path $Root "deploy.env"
 if (-not (Test-Path $DeployEnv)) {
     Write-Error "Missing deploy.env. Copy deploy.env.example to deploy.env"
@@ -95,7 +181,7 @@ if (-not $SshKey) {
 
 $Target = "${User}@${Host_}"
 $RemoteTar = "/tmp/iris-deploy.tgz"
-$Tarball = Join-Path $Root "scripts\deploy.tgz"
+$Tarball = Join-Path $env:TEMP ("iris-deploy-{0}.tgz" -f (Get-Date -Format "yyyyMMddHHmmss"))
 
 # GSSAPIAuthentication=no avoids ~60s delay per SSH on Windows
 # Do NOT use ControlMaster on Windows OpenSSH 8.1 (hangs with getsockname failed)
@@ -109,10 +195,12 @@ $SshOpts = @(
 if ($SshKey) { $SshOpts = @("-i", $SshKey) + $SshOpts }
 
 function Ssh-Remote([string]$RemoteCmd) {
+    Write-Host "    (SSH connecting, usually 10-20s on Windows LAN...)" -ForegroundColor DarkGray
     & ssh @SshOpts $Target $RemoteCmd 2>&1
 }
 
 function Scp-File([string]$Local, [string]$Remote) {
+    Write-Host "    (SCP uploading...)" -ForegroundColor DarkGray
     $scpOpts = @(
         "-o", "BatchMode=yes",
         "-o", "ConnectTimeout=15",
@@ -125,25 +213,21 @@ function Scp-File([string]$Local, [string]$Remote) {
 
 Write-Log "Log file: $LogFile" DarkGray
 Write-Log "Target: $Target -> $RemotePath" White
-Write-Log "Tip: each SSH step ~15-20s on LAN is normal; GSSAPI is disabled." DarkGray
+Write-Log "Tip: Windows OpenSSH opens a new connection per step (~15s each). Steps are batched where possible." DarkGray
 
-Invoke-External "SSH test" { Ssh-Remote "echo ok" }
+# One SSH round-trip: connectivity check + ensure remote dir
+Invoke-External "SSH prep (connect + mkdir)" { Ssh-Remote "mkdir -p '$RemotePath' && echo ok" }
 
-Invoke-External "mkdir remote" { Ssh-Remote "mkdir -p '$RemotePath'" }
+if (Test-Path $Tarball) { Remove-Item $Tarball -Force -ErrorAction SilentlyContinue }
 
-if (Test-Path $Tarball) { Remove-Item $Tarball -Force }
+$spacyWheel = Join-Path $Root "docker\vendor\en_core_web_sm-3.8.0-py3-none-any.whl"
+if (-not (Test-Path $spacyWheel) -or (Get-Item $spacyWheel).Length -lt 1MB) {
+    Write-Log "Kokoro build needs vendored spacy wheel; fetching..." Yellow
+    & (Join-Path $Root "scripts\fetch-spacy-wheel.ps1")
+}
 
 Invoke-External "pack tarball" {
-    Push-Location $Root
-    try {
-        $relTar = "scripts\deploy.tgz"
-        if (Test-Path $relTar) { Remove-Item $relTar -Force }
-        $tarLine = "tar -czf scripts\deploy.tgz --exclude=./web/node_modules --exclude=./web/.next --exclude=./.git --exclude=./scripts/deploy.tgz --exclude=./scripts/logs --exclude=./.venv --exclude=./venv --exclude=./.env --exclude=./.env.local --exclude=./deploy.env ."
-        cmd /c $tarLine
-        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    } finally {
-        Pop-Location
-    }
+    New-DeployTarball -ProjectRoot $Root -OutputPath $Tarball
 }
 
 $sizeKb = [math]::Round((Get-Item $Tarball).Length / 1kb, 1)
@@ -151,32 +235,38 @@ Write-Log "Local tarball: $sizeKb KB" White
 
 Invoke-External "upload tarball to /tmp" { Scp-File $Tarball $RemoteTar }
 
-Invoke-External "verify remote tarball" { Ssh-Remote "ls -la $RemoteTar" }
-
-# 一次 SSH 完成解压 + 校验（带进度 echo，避免“假死”）
-$remoteExtract = @"
-set -e
-echo '[remote] extract start'
-tar xzf $RemoteTar -C '$($RemotePath)' --warning=no-unknown-keyword
-echo '[remote] extract done'
-rm -f $RemoteTar
-echo '[remote] listing top files'
-ls -la '$($RemotePath)' | head -25
-test -f '$($RemotePath)/scripts/deploy.sh'
-test -f '$($RemotePath)/docker-compose.yml'
-echo '[remote] deploy.sh OK'
-find '$($RemotePath)/scripts' -maxdepth 1 -name '*.sh' -exec sed -i 's/\r`$//' {} + 2>/dev/null || true
-chmod +x '$($RemotePath)/scripts/'*.sh 2>/dev/null || true
-echo '[remote] file count:' `$(find '$($RemotePath)' -type f | wc -l)
-"@
+# extract step also verifies deploy.sh / docker-compose.yml (skip separate ls SSH)
+$remoteExtract = @(
+    "set -e"
+    "test -f '$RemoteTar' || { echo 'missing tarball'; exit 1; }"
+    "echo '[remote] tarball:' `$(ls -lh '$RemoteTar' | awk '{print `$5}')"
+    "tar xzf $RemoteTar -C '$RemotePath' --warning=no-unknown-keyword"
+    "echo '[remote] extract done'"
+    "rm -f $RemoteTar"
+    "echo '[remote] listing top files'"
+    "ls -la '$RemotePath' | head -25"
+    "test -f '$RemotePath/scripts/deploy.sh'"
+    "test -f '$RemotePath/docker-compose.yml'"
+    "echo '[remote] deploy.sh OK'"
+    "find '$RemotePath/scripts' -maxdepth 1 -name '*.sh' -exec sed -i 's/\r`$//' {} + 2>/dev/null || true"
+    "chmod +x '$RemotePath/scripts/'*.sh 2>/dev/null || true"
+    "echo '[remote] file count:' `$(find '$RemotePath' -type f | wc -l)"
+) -join "`n"
 
 Write-Log "Extracting on server (usually a few seconds for ~150KB)..." White
 Invoke-External "extract and verify on server" { Ssh-Remote $remoteExtract } -Stream
 
 $LocalEnv = Join-Path $Root ".env"
 if (-not (Test-Path $LocalEnv)) {
-    Write-Error "Missing .env. Copy .env.example to .env"
+    Write-Log "No .env — creating from .env.example + deploy.env" Yellow
+    $example = Join-Path $Root ".env.example"
+    if (Test-Path $example) {
+        Copy-Item $example $LocalEnv
+    } else {
+        "MINIMAX_API_KEY=" | Set-Content -Path $LocalEnv -Encoding UTF8
+    }
 }
+Merge-DeployHostIntoDotEnv -DeployHost $Host_ -EnvPath $LocalEnv
 Invoke-External "upload .env" { Scp-File $LocalEnv "$RemotePath/.env" }
 
 Remove-Item $Tarball -Force -ErrorAction SilentlyContinue
@@ -186,9 +276,9 @@ if ($SkipBuild) {
     exit 0
 }
 
-$deployCmd = "export PATH=/usr/local/bin:/usr/bin:`$PATH && cd '$RemotePath' && bash scripts/deploy.sh"
+$deployCmd = "export PATH=/usr/local/bin:/usr/bin:`$PATH && cd '$RemotePath' && sed -i 's/\r`$//' .env 2>/dev/null; sed -i '1s/^\xEF\xBB\xBF//' .env 2>/dev/null; bash scripts/deploy.sh"
 Invoke-External "docker compose up (remote)" { Ssh-Remote $deployCmd } -Stream
 
 Write-Log "Deploy succeeded." Green
-Write-Log "  Web  http://${Host_}:3000"
-Write-Log "  API  http://${Host_}:8000/docs"
+Write-Log "  Web  https://${Host_}  (HTTP :3000 备用)"
+Write-Log "  API  https://${Host_}/api/docs"

@@ -9,9 +9,26 @@ from datetime import datetime, timezone
 from .contracts import GenerateRequest, GradeRequest, Skill
 
 
-def generate_practice(store, plugin, *, skill: Skill, difficulty: float, n: int) -> list[dict]:
+def generate_practice(
+    store,
+    plugin,
+    *,
+    skill: Skill,
+    difficulty: float,
+    n: int,
+    listening_mode: str | None = None,
+    listening_source: str | None = None,
+    corpus_id: str | None = None,
+) -> list[dict]:
     """出题并存库,返回 [{item_id, payload}]。"""
-    items = plugin.generate(GenerateRequest(skill=skill, difficulty=difficulty, n_questions=n))
+    items = plugin.generate(GenerateRequest(
+        skill=skill,
+        difficulty=difficulty,
+        n_questions=n,
+        listening_mode=listening_mode,
+        listening_source=listening_source,
+        corpus_id=corpus_id,
+    ))
     out = []
     for gi in items:
         item_id = store.save_item({

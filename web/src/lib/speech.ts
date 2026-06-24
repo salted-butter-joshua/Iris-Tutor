@@ -1,5 +1,7 @@
 /** 浏览器端语音：TTS 朗读、Web Speech STT、MediaRecorder 录音。 */
 
+import { api } from "./api";
+
 export type RecognitionResult = {
   text: string;
   final: boolean;
@@ -18,6 +20,12 @@ interface BrowserSpeechRecognition extends EventTarget {
 
 type SpeechRecognitionCtor = new () => BrowserSpeechRecognition;
 
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
+
+function resolveAudioUrl(u: string): string {
+  return /^https?:\/\//.test(u) ? u : `${API_BASE}${u}`;
+}
+
 function getSpeechRecognition(): SpeechRecognitionCtor | null {
   if (typeof window === "undefined") return null;
   const w = window as Window & {
@@ -31,6 +39,45 @@ export function browserSTTSupported(): boolean {
   return !!getSpeechRecognition();
 }
 
+export function browserTTSSupported(): boolean {
+  return typeof window !== "undefined" && !!window.speechSynthesis;
+}
+
+/** 预加载语音列表，缓解 Chrome/Edge 首次朗读无声。 */
+export function warmSpeechSynthesis(): void {
+  if (typeof window === "undefined" || !window.speechSynthesis) return;
+  const synth = window.speechSynthesis;
+  const warm = () => synth.getVoices();
+  warm();
+  synth.addEventListener?.("voiceschanged", warm);
+}
+
+function waitForVoices(timeoutMs = 2500): Promise<SpeechSynthesisVoice[]> {
+  return new Promise((resolve) => {
+    if (typeof window === "undefined" || !window.speechSynthesis) {
+      resolve([]);
+      return;
+    }
+    const synth = window.speechSynthesis;
+    const existing = synth.getVoices();
+    if (existing.length > 0) {
+      resolve(existing);
+      return;
+    }
+    const timer = window.setTimeout(() => resolve(synth.getVoices()), timeoutMs);
+    const onVoices = () => {
+      const vs = synth.getVoices();
+      if (vs.length > 0) {
+        window.clearTimeout(timer);
+        synth.removeEventListener("voiceschanged", onVoices);
+        resolve(vs);
+      }
+    };
+    synth.addEventListener("voiceschanged", onVoices);
+    synth.getVoices();
+  });
+}
+
 export function pickEnglishVoice(): SpeechSynthesisVoice | null {
   if (typeof window === "undefined" || !window.speechSynthesis) return null;
   const vs = window.speechSynthesis.getVoices();
@@ -39,6 +86,16 @@ export function pickEnglishVoice(): SpeechSynthesisVoice | null {
     vs.find((v) => /^en/i.test(v.lang)) ||
     null
   );
+}
+
+function playAudioUrl(url: string, rate = 1): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const audio = new Audio(resolveAudioUrl(url));
+    audio.playbackRate = rate;
+    audio.onended = () => resolve();
+    audio.onerror = () => reject(new Error("音频播放失败"));
+    audio.play().catch(() => reject(new Error("音频播放失败")));
+  });
 }
 
 /** 朗读英文；返回 Promise 在读完或出错时 resolve/reject。 */
@@ -50,15 +107,69 @@ export function speakEnglish(text: string, rate = 1): Promise<void> {
     }
     const synth = window.speechSynthesis;
     synth.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = "en-US";
-    u.rate = rate;
-    const voice = pickEnglishVoice();
-    if (voice) u.voice = voice;
-    u.onend = () => resolve();
-    u.onerror = () => reject(new Error("朗读失败"));
-    synth.speak(u);
+
+    void waitForVoices().then(() => {
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = "en-US";
+      u.rate = rate;
+      const voice = pickEnglishVoice();
+      if (voice) u.voice = voice;
+
+      let started = false;
+      let settled = false;
+      const settle = (fn: () => void) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(startTimer);
+        window.clearTimeout(failTimer);
+        fn();
+      };
+
+      const startTimer = window.setTimeout(() => {
+        if (!started) synth.resume();
+      }, 120);
+
+      const failTimer = window.setTimeout(() => {
+        if (!started) settle(() => reject(new Error("朗读未启动，请重试或检查浏览器语音设置")));
+      }, 8000);
+
+      u.onstart = () => {
+        started = true;
+      };
+      u.onend = () => settle(resolve);
+      u.onerror = (ev) => {
+        const code = (ev as SpeechSynthesisErrorEvent).error;
+        if (code === "interrupted" || code === "canceled") return;
+        settle(() => reject(new Error("朗读失败")));
+      };
+
+      synth.resume();
+      // Chrome/Edge：cancel 后需短暂延迟再 speak，否则常无声
+      window.setTimeout(() => synth.speak(u), 60);
+    });
   });
+}
+
+/**
+ * 带读：优先服务端 TTS（Kokoro/MiniMax），失败则浏览器朗读。
+ * 返回实际使用的引擎，便于 UI 提示。
+ */
+export async function playEnglish(
+  text: string,
+  rate = 1,
+  ttsServer = false,
+): Promise<"server" | "browser"> {
+  if (ttsServer) {
+    try {
+      const res = await api.speak(text, rate);
+      await playAudioUrl(res.url, rate);
+      return "server";
+    } catch {
+      /* 降级浏览器 */
+    }
+  }
+  await speakEnglish(text, rate);
+  return "browser";
 }
 
 export function stopSpeaking(): void {
@@ -191,30 +302,30 @@ export function getMicDiagnostics(): MicDiagnostics {
   };
 }
 
-export function getMicBlockReason(): { reason: MicBlockReason; message: string } {
+export function getMicBlockReason(): { reason: MicBlockReason; message: string; shortMessage: string } {
   if (typeof navigator === "undefined") {
     return {
       reason: "unsupported",
+      shortMessage: "当前页面环境无法访问麦克风。",
       message: "服务端渲染环境,无法访问麦克风 API。",
     };
   }
   const d = getMicDiagnostics();
   if (!isSecureMicContext()) {
-    // 不再说"请使用 Edge"——用户已经在 Edge 了。直接给 3 条可执行的修复路径。
+    const short =
+      `Edge 已识别，但 ${d.protocol}//${d.host} 不是安全上下文，浏览器故意禁用了麦克风。`;
     return {
       reason: "insecure",
+      shortMessage: short,
       message:
-        `麦克风需要 HTTPS 或 localhost 上下文,你当前是 ${d.url}(非安全上下文)。\n` +
+        `${short}\n\n` +
         `修复(三选一):\n` +
-        `① 本机起前端 npm run dev,打开 http://localhost:3000(最快);\n` +
-        `② 用 SSH 隧道把远端代理到本机:ssh -L 3000:localhost:3000 user@server,然后开 http://localhost:3000;\n` +
-        `③ 给服务配 HTTPS(Caddy / nginx + Let's Encrypt)。\n` +
-        `临时方案:在 edge://flags/#unsafely-treat-insecure-origin-as-secure ` +
-        `把 http://${d.host} 加白名单后重启 Edge。`,
+        `① 本机 npm run dev，打开 http://localhost:${window.location.port || "3000"};\n` +
+        `② SSH 隧道: ssh -L ${window.location.port || "3000"}:localhost:${window.location.port || "3000"} user@server;\n` +
+        `③ 配置 HTTPS，或在 edge://flags 把 http://${d.host} 加为安全源后重启 Edge。`,
     };
   }
   if (!d.hasMediaDevices || !d.hasGetUserMedia) {
-    // 走到这里说明 isSecureContext=true 但 mediaDevices 缺失,属于异常浏览器状态。
     const causes: string[] = [];
     if (d.inIframe) causes.push("页面在 iframe 内,父页面未授予 allow=\"microphone\"");
     causes.push("Edge IE 模式打开了本页(可在右上角菜单"
@@ -222,6 +333,7 @@ export function getMicBlockReason(): { reason: MicBlockReason; message: string }
     causes.push("企业策略 / 浏览器扩展禁用了 MediaStreamApi");
     return {
       reason: "unsupported",
+      shortMessage: `麦克风 API 不可用（${d.userAgentBrief}，isSecureContext=${d.isSecureContext}）。`,
       message:
         `浏览器没有暴露麦克风 API(navigator.mediaDevices = ${d.hasMediaDevices ? "存在" : "undefined"};` +
         `getUserMedia = ${d.hasGetUserMedia ? "存在" : "undefined"})。\n` +
@@ -229,7 +341,7 @@ export function getMicBlockReason(): { reason: MicBlockReason; message: string }
         `可能原因:\n - ${causes.join("\n - ")}`,
     };
   }
-  return { reason: "ok", message: "" };
+  return { reason: "ok", message: "", shortMessage: "" };
 }
 
 export function micApiAvailable(): boolean {

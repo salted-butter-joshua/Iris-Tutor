@@ -40,6 +40,10 @@ class GenerateRequest(BaseModel):
     difficulty: float = 0.5            # 0 最易、1 最难
     n_questions: int = 5
     concept_code: Optional[str] = None  # 限定考点(可选)
+    # 听力扩展：single=一段一题, set=一段多题; source=ai|corpus
+    listening_mode: Optional[str] = None
+    listening_source: Optional[str] = None
+    corpus_id: Optional[str] = None
 
 
 class GeneratedItem(BaseModel):

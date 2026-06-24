@@ -4,6 +4,38 @@
 判分确定性(和语法/阅读同理),错题进错题本走 SRS。难度↑ 时听力材料句子更长更复杂
 (复用 `tutor/syntax_levels.py`)。
 
+## 练习模式
+
+| 模式 | 说明 |
+|------|------|
+| **一段一题** | 每段听力材料只跟一道理解题 |
+| **一段多题** | 同一段材料连做 2–3 题 |
+| **听写** | 听录音输入原文，词级 WER 评分 |
+| **纯听精听** | 只听材料、无选择题，字幕随播放高亮 |
+
+| 语料 | 说明 |
+|------|------|
+| **AI 生成** | LLM 即时出题 / 听写短句 |
+| **公共语料库** | 内置 TED/BBC + 用户上传（`GET /api/listening/corpus`） |
+
+### TED / 原声与字幕
+
+内置语料见 `data/listening/builtin_corpus.json`：`external_url`、`subtitle_cues`、可选 `audio_url`。
+
+用户上传：页面 `/practice/listening/corpus`，或 API `POST /api/listening/corpus` + `POST .../audio`（需 `TUTOR_AUDIO_DIR`）。
+
+```json
+{
+  "n": 5,
+  "skill": "listening",
+  "listening_mode": "dictation",
+  "listening_source": "corpus",
+  "corpus_id": "ted-growth-mindset"
+}
+```
+
+`listening_mode`: `single` | `set` | `dictation` | `passive`
+
 ## TTS 三层降级
 
 ```

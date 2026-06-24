@@ -12,6 +12,7 @@ RUN pip install --no-cache-dir --default-timeout=120 \
     -r requirements.txt
 
 COPY tutor ./tutor
+COPY data ./data
 COPY scripts/init_postgres.sql ./scripts/init_postgres.sql
 COPY api_smoke_test.py smoke_test.py ./
 

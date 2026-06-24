@@ -25,8 +25,16 @@ def build_practice_graph(store, plugin, scheduler, ability: EloAbilityModel):
     def generate_questions(state: PracticeState) -> PracticeState:
         skill = Skill(state["skill"])
         n = state["n_total"]
+        gen_kw: dict[str, Any] = {}
+        if skill == Skill.listening:
+            if state.get("listening_mode"):
+                gen_kw["listening_mode"] = state["listening_mode"]
+            if state.get("listening_source"):
+                gen_kw["listening_source"] = state["listening_source"]
+            if state.get("corpus_id"):
+                gen_kw["corpus_id"] = state["corpus_id"]
         rows = engine.generate_practice(
-            store, plugin, skill=skill, difficulty=state["difficulty"], n=n,
+            store, plugin, skill=skill, difficulty=state["difficulty"], n=n, **gen_kw,
         )
         items = [{"item_id": r["item_id"], "payload": r["payload"]} for r in rows]
         if not items:
@@ -101,8 +109,9 @@ def grade_answer(
         # 选择题:对/错直接更新 Elo。
         ability.update(user_id, skill, item_difficulty, bool(result["is_correct"]))
     elif result.get("score") is not None:
-        # 主观题(写作):score ≥ 阈值 记作"达标"来更新能力。
-        ability.update(user_id, skill, item_difficulty, result["score"] >= config.WRITING_PASS)
+        # 主观题(写作/听写):score ≥ 阈值记作达标。
+        threshold = config.LISTENING_PASS if skill == Skill.listening else config.WRITING_PASS
+        ability.update(user_id, skill, item_difficulty, result["score"] >= threshold)
     return result
 
 

@@ -63,6 +63,7 @@ TARGET_P: float = float(os.environ.get("TUTOR_TARGET_P", "0.75"))
 # 写作是主观评分(is_correct=None),用 LLM 按 rubric 打 0–1 分。
 # 能力(Elo)按"是否达标"更新:score ≥ WRITING_PASS 记作通过。
 WRITING_PASS: float = float(os.environ.get("TUTOR_WRITING_PASS", "0.6"))
+LISTENING_PASS: float = float(os.environ.get("TUTOR_LISTENING_PASS", "0.85"))
 
 # ---- SRS(Leitner 盒子,单位:天) ----
 # box1=立刻(0)、box2=1天、box3=3天、box4=7天、box5=16天。

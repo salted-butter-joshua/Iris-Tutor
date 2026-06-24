@@ -104,3 +104,42 @@ CREATE TABLE IF NOT EXISTS speech_cache (
   data JSONB NOT NULL,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE TABLE IF NOT EXISTS discover_candidates (
+  id TEXT PRIMARY KEY,
+  concept_code TEXT NOT NULL,
+  skill TEXT NOT NULL,
+  difficulty REAL NOT NULL DEFAULT 0.5,
+  title TEXT NOT NULL,
+  summary TEXT,
+  catalog_label TEXT,
+  sample_item_id TEXT,
+  stage TEXT NOT NULL DEFAULT 'published',
+  created_by TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS discover_votes (
+  user_id TEXT NOT NULL REFERENCES users(id),
+  candidate_id TEXT NOT NULL REFERENCES discover_candidates(id),
+  vote INTEGER NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (user_id, candidate_id)
+);
+CREATE INDEX IF NOT EXISTS idx_discover_skill ON discover_candidates (skill, stage);
+
+CREATE TABLE IF NOT EXISTS listening_corpus (
+  id TEXT PRIMARY KEY,
+  owner_id TEXT NOT NULL REFERENCES users(id),
+  title TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT 'custom',
+  source_label TEXT,
+  difficulty REAL NOT NULL DEFAULT 0.5,
+  transcript TEXT NOT NULL,
+  audio_url TEXT,
+  external_url TEXT,
+  subtitle_cues JSONB NOT NULL DEFAULT '[]',
+  questions JSONB NOT NULL DEFAULT '[]',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_listening_corpus_owner ON listening_corpus (owner_id);

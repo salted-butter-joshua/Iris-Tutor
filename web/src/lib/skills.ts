@@ -25,7 +25,7 @@ export const PRACTICE_SKILLS: PracticeSkillMeta[] = [
   {
     id: "listening",
     label: "听",
-    subtitle: "听力理解，捕捉关键信息",
+    subtitle: "听力理解，支持一段多题与 TED 语料",
     color: "text-sky-700",
     bg: "bg-sky-50 border-sky-100",
     status: "available",

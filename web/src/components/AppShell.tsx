@@ -7,6 +7,7 @@ import {
   BarChart3,
   BookOpen,
   BookMarked,
+  Compass,
   Library,
   LogOut,
   MessageCircle,
@@ -18,6 +19,7 @@ import { useAuth } from "@/lib/auth";
 
 const NAV = [
   { href: "/practice", label: "练习", icon: BookOpen, matchPrefix: "/practice" },
+  { href: "/discover", label: "发现", icon: Compass, matchPrefix: "/discover" },
   { href: "/vocabulary", label: "词汇", icon: BookMarked, matchPrefix: "/vocabulary" },
   { href: "/library", label: "题库", icon: Library, matchPrefix: "/library" },
   { href: "/review", label: "复习", icon: RefreshCw, matchPrefix: "/review" },

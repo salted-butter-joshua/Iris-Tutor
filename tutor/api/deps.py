@@ -76,7 +76,7 @@ def get_registry() -> Registry:
         llm = get_llm()
         reg.register(GrammarPlugin(llm))
         reg.register(ReadingPlugin(llm))
-        reg.register(ListeningPlugin(llm, get_tts()))
+        reg.register(ListeningPlugin(llm, get_tts(), get_store()))
         reg.register(WritingPlugin(llm))
         _registry = reg
     return _registry

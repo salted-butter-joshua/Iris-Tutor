@@ -1,0 +1,35 @@
+# Whisper STT 微服务 —— 与 Kokoro 对称,启发式发音评分依赖它
+#   - faster-whisper(int8 / CPU,默认 base 模型)
+#   - pip 走清华源;模型首次启动时自动下载并缓存到 volume
+#   - GPU 可选:取消 docker-compose.yml 里的 nvidia deploy 注释 + 改用 GPU torch
+FROM python:3.11-slim
+
+ARG HF_ENDPOINT=https://hf-mirror.com
+ARG PIP_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple
+ARG APT_MIRROR=mirrors.aliyun.com
+
+RUN if [ -f /etc/apt/sources.list.d/debian.sources ]; then \
+      sed -i "s|deb.debian.org|${APT_MIRROR}|g; s|security.debian.org|${APT_MIRROR}|g" /etc/apt/sources.list.d/debian.sources; \
+    elif [ -f /etc/apt/sources.list ]; then \
+      sed -i "s|deb.debian.org|${APT_MIRROR}|g; s|security.debian.org|${APT_MIRROR}|g" /etc/apt/sources.list; \
+    fi \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+ENV HF_ENDPOINT=${HF_ENDPOINT} \
+    PIP_INDEX_URL=${PIP_INDEX} \
+    PIP_TRUSTED_HOST="pypi.tuna.tsinghua.edu.cn files.pythonhosted.org" \
+    WHISPER_MODEL=base \
+    WHISPER_PORT=8600
+
+RUN pip install --no-cache-dir \
+    fastapi "uvicorn[standard]" python-multipart faster-whisper \
+    -i "${PIP_INDEX}"
+
+COPY scripts/whisper_server.py /app/whisper_server.py
+
+EXPOSE 8600
+CMD ["python", "whisper_server.py"]
