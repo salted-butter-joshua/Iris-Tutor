@@ -11,6 +11,7 @@ web/.next/
 web/.env.local
 scripts/deploy.tgz
 scripts/logs/
+.iris-deploy.tmp.tgz
 deploy/caddy/Caddyfile
 deploy/caddy/iris-local-ca.crt
 deploy/caddy/certs/

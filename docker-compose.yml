@@ -1,3 +1,5 @@
+name: iris-tutor
+
 services:
   postgres:
     image: pgvector/pgvector:pg16

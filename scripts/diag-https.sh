@@ -24,7 +24,7 @@ echo ""
 echo "=== curl https://127.0.0.1/ (first 20 lines) ==="
 curl -vk --max-time 5 https://127.0.0.1/ 2>&1 | head -20 || echo "curl failed"
 
-HOST="${DEPLOY_HOST:-192.168.0.105}"
+HOST="${DEPLOY_HOST:-your-host.example.com}"
 echo ""
 echo "=== curl https://${HOST}/ (first 20 lines) ==="
 curl -vk --max-time 5 "https://${HOST}/" 2>&1 | head -20 || echo "curl failed"

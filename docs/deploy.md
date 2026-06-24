@@ -146,7 +146,7 @@ STT/评分结果缓存在 `speech_cache` 表(与 `word_cache` 类似)。
 
 仅需维护：
 
-- `deploy.env`：`DEPLOY_HOST=192.168.0.105` 等 SSH 信息
+- `deploy.env`：`DEPLOY_HOST=your-host.example.com` 等 SSH 信息
 - `.env`：`MINIMAX_API_KEY`（其余 HTTPS 变量由脚本自动写入）
 
 关闭 HTTPS（本地调试）：在 `.env` 设 `HTTPS_ENABLED=false`。

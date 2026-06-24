@@ -20,7 +20,7 @@ if [[ "${HTTPS_ENABLED:-true}" == "false" || "${HTTPS_ENABLED:-}" == "0" ]]; the
 fi
 
 if [[ -z "${DEPLOY_HOST:-}" ]]; then
-  echo "ERROR: DEPLOY_HOST must be set in .env (e.g. 192.168.0.105)" >&2
+  echo "ERROR: DEPLOY_HOST must be set in .env (e.g. your-host.example.com)" >&2
   exit 1
 fi
 

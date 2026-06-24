@@ -37,7 +37,7 @@ source "$ENV_FILE"
 
 HOST="${DEPLOY_HOST:-}"
 if [[ -z "$HOST" ]]; then
-  echo "ERROR: .env 缺少 DEPLOY_HOST（与 deploy.env 中一致，如 192.168.0.105）" >&2
+  echo "ERROR: .env 缺少 DEPLOY_HOST（与 deploy.env 中一致，如 your-host.example.com）" >&2
   exit 1
 fi
 

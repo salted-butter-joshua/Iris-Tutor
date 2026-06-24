@@ -46,7 +46,7 @@ export function MicEnvironmentBanner({ className = "" }: { className?: string })
               </li>
               <li>
                 <strong>继续用服务器</strong>：SSH 隧道{" "}
-                <code className="text-xs">ssh -L {port}:localhost:{port} joshua@192.168.0.105</code>，再开{" "}
+                <code className="text-xs">ssh -L {port}:localhost:{port} user@your-host.example.com</code>，再开{" "}
                 <code className="text-xs">http://localhost:{port}</code>
               </li>
               <li>

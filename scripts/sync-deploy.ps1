@@ -126,28 +126,42 @@ function New-DeployTarball {
         "./tutor.db-shm",
         "./.cursor"
     )
-    $tarArgs = @("-czf", $OutputPath)
-    foreach ($pattern in $excludes) {
-        $tarArgs += @("--exclude", $pattern)
-    }
-    $tarArgs += "."
+    # NOTE: comments kept ASCII-only here. The file lacks UTF-8 BOM so PS 5.1
+    # reads CJK as system codepage; some byte sequences look like unmatched
+    # quotes and break subsequent parsing.
+    # Output is a relative path to avoid GNU tar treating C:/E: as a remote.
+    # Call via cmd.exe /c: PS & with array splat drops -czf on the way to
+    # MSYS tar; cmd single-string is reliable.
+    # --warning=no-file-changed: local dev server/IDE touching .git etc gives
+    # GNU tar exit 1; tarball is still fine. We treat code>=2 as real failure.
+    $excludeStr = ($excludes | ForEach-Object { "--exclude $_" }) -join " "
+    $tarCmd = "tar --warning=no-file-changed -czf .iris-deploy.tmp.tgz $excludeStr ."
 
     Push-Location $ProjectRoot
     try {
-        $stderr = & tar.exe @tarArgs 2>&1
+        if (Test-Path ".iris-deploy.tmp.tgz") {
+            Remove-Item ".iris-deploy.tmp.tgz" -Force -ErrorAction SilentlyContinue
+        }
+        $stderr = & cmd.exe /c "$tarCmd 2>&1"
         $code = $LASTEXITCODE
         if ($stderr) {
-            $text = ($stderr | ForEach-Object {
-                if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.Exception.Message } else { $_ }
-            } | Out-String).Trim()
+            $text = ($stderr | Out-String).Trim()
             if ($text) { Write-Log "tar: $text" DarkGray }
         }
-        if ($code -ne 0) {
+        if ($code -ge 2) {
             throw "tar pack failed (exit $code). Close local API/DB if files are locked."
         }
-        if (-not (Test-Path $OutputPath)) {
-            throw "tar did not create output file: $OutputPath"
+        if (-not (Test-Path ".iris-deploy.tmp.tgz")) {
+            throw "tar did not create temp output: .iris-deploy.tmp.tgz"
         }
+        $tarSize = (Get-Item ".iris-deploy.tmp.tgz").Length
+        if ($tarSize -lt 1024) {
+            throw "tar output suspiciously small ($tarSize bytes), check excludes"
+        }
+        Move-Item -Force ".iris-deploy.tmp.tgz" $OutputPath
+        # tar may exit 1 as warning (e.g. file changed during read); tarball
+        # is fine. Clear LASTEXITCODE so Invoke-External does not see failure.
+        $global:LASTEXITCODE = 0
     } finally {
         Pop-Location
     }

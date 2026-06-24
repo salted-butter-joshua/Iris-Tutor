@@ -10,7 +10,7 @@ import { fileURLToPath } from "url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "../..");
 const OUT = path.join(ROOT, "docs", "assets", "screenshots");
-const BASE = process.env.BASE_URL || "http://192.168.0.105:3000";
+const BASE = process.env.BASE_URL || "http://localhost:3000";
 const HANDLE = process.env.SCREENSHOT_USER || "iris_demo";
 const PASSWORD = process.env.SCREENSHOT_PASS || "demo1234";
 

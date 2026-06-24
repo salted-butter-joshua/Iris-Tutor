@@ -36,7 +36,7 @@ bash scripts/deploy.sh
 
 ### 浏览器访问
 
-打开 **`https://192.168.0.105`**（以 `deploy.env` / `.env` 里 `DEPLOY_HOST` 为准，**不要带 :3000**）。
+打开 **`https://your-host.example.com`**（以 `deploy.env` / `.env` 里 `DEPLOY_HOST` 为准，**不要带 :3000**）。
 
 首次会提示「连接不安全」—— 这是自签证书正常现象：
 
@@ -56,11 +56,11 @@ Windows：双击 `deploy/caddy/iris-local-ca.crt` → 安装证书 → **本地�
 
 ```env
 HTTPS_ENABLED=true
-HTTPS_SITE_HOST=192.168.0.105
+HTTPS_SITE_HOST=your-host.example.com
 HTTPS_TLS_MODE=internal
-NEXT_PUBLIC_API_URL=https://192.168.0.105
-S3_PUBLIC_URL=https://192.168.0.105/iris-audio
-TUTOR_CORS_ORIGINS=https://192.168.0.105
+NEXT_PUBLIC_API_URL=https://your-host.example.com
+S3_PUBLIC_URL=https://your-host.example.com/iris-audio
+TUTOR_CORS_ORIGINS=https://your-host.example.com
 ```
 
 修改 `DEPLOY_HOST` 后重新 `bash scripts/deploy.sh`（会自动 rebuild web）。
@@ -116,7 +116,7 @@ bash scripts/deploy.sh
 ## 架构示意
 
 ```
-浏览器  https://192.168.0.105
+浏览器  https://your-host.example.com
             │
             ▼
          Caddy :443

@@ -4,7 +4,7 @@
 
 ## 重新生成
 
-确保 Web 可访问（默认 `http://192.168.0.105:3000`），然后：
+确保 Web 可访问（默认 `http://your-host.example.com:3000`），然后：
 
 ```bash
 cd web
@@ -17,7 +17,7 @@ npm run screenshots
 
 | 变量 | 默认 | 说明 |
 |------|------|------|
-| `BASE_URL` | `http://192.168.0.105:3000` | 前端地址 |
+| `BASE_URL` | `http://your-host.example.com:3000` | 前端地址 |
 | `SCREENSHOT_USER` | `iris_demo` | 登录账号 |
 | `SCREENSHOT_PASS` | `demo1234` | 登录密码 |
 

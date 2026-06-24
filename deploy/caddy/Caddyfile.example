@@ -1,7 +1,7 @@
 # 示例:局域网 IP + 自签名( tls internal )
 # 生成: bash scripts/setup-https.sh
 #
-# https://192.168.0.105 {
+# https://your-host.example.com {
 #   tls internal
 #   handle /api/* {
 #     reverse_proxy api:8000
@@ -14,6 +14,6 @@
 #   }
 # }
 #
-# http://192.168.0.105 {
+# http://your-host.example.com {
 #   redir https://{host}{uri} permanent
 # }
