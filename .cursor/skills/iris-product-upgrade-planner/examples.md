@@ -35,7 +35,7 @@
 ## 调用示例
 
 ```
-@product-upgrade-planner
+@iris-product-upgrade-planner
 输入：
 - 用户：注册成功了但练习太慢；希望更像学姐聊天而不是考试
 - 评审：docs/reviews/REV-20260619-english-teacher.md

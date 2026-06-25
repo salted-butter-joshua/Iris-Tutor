@@ -5,13 +5,13 @@
 | ID | 产出 skill | 说明 |
 |----|------------|------|
 | `REQ-NNN` | orchestrator / upgrade-planner | 用户需求 |
-| `REV-{date}-{slug}` | software-product-reviewer | 评审文档 |
-| `REC-{CAT}-NNN` | software-product-reviewer | 单条技术建议 |
-| `UPG-{date}-{slug}` | product-upgrade-planner | 升级说明 |
-| `UPG-FEAT-NNN` / `UPG-OPT-NNN` | product-upgrade-planner | 升级条目 |
+| `REV-{date}-{slug}` | iris-software-product-reviewer | 评审文档 |
+| `REC-{CAT}-NNN` | iris-software-product-reviewer | 单条技术建议 |
+| `UPG-{date}-{slug}` | iris-product-upgrade-planner | 升级说明 |
+| `UPG-FEAT-NNN` / `UPG-OPT-NNN` | iris-product-upgrade-planner | 升级条目 |
 | `DES-{date}-{slug}` | iris-ui-designer | 设计汇总 |
 | `DES-NNN` | iris-ui-designer | 单页/单功能设计简报 |
-| `ITER-{date}-{slug}` | product-iteration-orchestrator | 人工评审总包 |
+| `ITER-{date}-{slug}` | iris-product-iteration-orchestrator | 人工评审总包 |
 
 ## 目录结构
 

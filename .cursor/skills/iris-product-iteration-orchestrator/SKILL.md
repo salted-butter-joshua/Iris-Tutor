@@ -1,7 +1,7 @@
 ---
-name: product-iteration-orchestrator
+name: iris-product-iteration-orchestrator
 description: >-
-  产品迭代编排：串联 software-product-reviewer、product-upgrade-planner、
+  产品迭代编排：串联 iris-software-product-reviewer、iris-product-upgrade-planner、
   iris-ui-designer，从用户反馈到技术评审、升级规格、UI 设计简报，产出可追溯
   的人工评审包。Use when user wants end-to-end software iteration, upgrade pipeline,
   or connecting review → upgrade spec → UI design in one workflow.
@@ -22,8 +22,8 @@ description: >-
 | 阶段 | Skill | 产出 ID | 落盘路径 |
 |------|-------|---------|----------|
 | 0 采集 | （本 skill） | `REQ-*` | 写入迭代包 |
-| 1 技术评审 | `software-product-reviewer` | `REV-*`, `REC-*` | `docs/reviews/` |
-| 2 升级策划 | `product-upgrade-planner` | `UPG-*`, `REQ-*` | `docs/upgrades/` |
+| 1 技术评审 | `iris-software-product-reviewer` | `REV-*`, `REC-*` | `docs/reviews/` |
+| 2 升级策划 | `iris-product-upgrade-planner` | `UPG-*`, `REQ-*` | `docs/upgrades/` |
 | 3 UI 设计 | `iris-ui-designer` | `DES-*` | `docs/design/` |
 | 4 汇总 | （本 skill） | `ITER-*` | `docs/iterations/` |
 
@@ -38,9 +38,9 @@ description: >-
     ↓
 [Phase 0] 采集并结构化 REQ-*
     ↓
-[Phase 1] @software-product-reviewer → REV / REC
+[Phase 1] @iris-software-product-reviewer → REV / REC
     ↓
-[Phase 2] @product-upgrade-planner（输入：REQ + REV）→ UPG
+[Phase 2] @iris-product-upgrade-planner（输入：REQ + REV）→ UPG
     ↓
 [Phase 3] @iris-ui-designer（输入：UPG 中 UI/UX/品牌项）→ DES
     ↓
@@ -73,7 +73,7 @@ description: >-
 
 ## Phase 1 · 技术评审
 
-1. **读取并遵循** [.cursor/skills/software-product-reviewer/SKILL.md](../software-product-reviewer/SKILL.md)
+1. **读取并遵循** [.cursor/skills/iris-software-product-reviewer/SKILL.md](../iris-software-product-reviewer/SKILL.md)
 2. 评审范围：README 所述产品 + 用户点名的模块；默认全栈（`tutor/`、`web/`、部署脚本）
 3. 产出 `docs/reviews/REV-{YYYYMMDD}-{slug}.md`，含 REC 索引
 4. 在迭代日志记录：`phase1_review: REV-...`
@@ -82,7 +82,7 @@ description: >-
 
 ## Phase 2 · 产品升级说明
 
-1. **读取并遵循** [.cursor/skills/product-upgrade-planner/SKILL.md](../product-upgrade-planner/SKILL.md)
+1. **读取并遵循** [.cursor/skills/iris-product-upgrade-planner/SKILL.md](../iris-product-upgrade-planner/SKILL.md)
 2. 输入：Phase 0 的 `REQ-*` + Phase 1 的 `REV-*` / `REC-*`
 3. 产出 `docs/upgrades/UPG-{YYYYMMDD}-{slug}.md`
 4. YAML 中 `source_review` 必须指向 Phase 1 的 REV ID
@@ -172,7 +172,7 @@ gates:
 ## 用户调用示例
 
 ```
-@product-iteration-orchestrator
+@iris-product-iteration-orchestrator
 
 【体验】练习启动要等很久，像卡死了
 【需求】希望更像 Iris 学姐聊天，增加学习 streak

@@ -28,7 +28,7 @@ items:
     title: 练习链路仅绑定 grammar 题型
     tags: [grammar, plugin, api]
     paths: ["tutor/api/routes/practice.py", "tutor/api/deps.py"]
-    handoff: product-upgrade-planner
+    handoff: iris-product-upgrade-planner
   - id: REC-FEAT-002
     category: functionality
     priority: high
@@ -36,7 +36,7 @@ items:
     title: Skill 枚举已预留听说读写但无插件实现
     tags: [listening, reading, writing, speaking]
     paths: ["tutor/contracts.py", "tutor/plugins/"]
-    handoff: product-upgrade-planner
+    handoff: iris-product-upgrade-planner
   - id: REC-FEAT-003
     category: functionality
     priority: high
@@ -44,7 +44,7 @@ items:
     title: 无题库检索 API 与前端入口
     tags: [search, filter, concept_code]
     paths: ["tutor/store_pg.py", "web/src/"]
-    handoff: product-upgrade-planner
+    handoff: iris-product-upgrade-planner
   - id: REC-ARCH-001
     category: architecture
     priority: medium
@@ -52,7 +52,7 @@ items:
     title: Retriever/pgvector 仅预留未落地
     tags: [pgvector, retriever, search_text]
     paths: ["tutor/interfaces.py", "scripts/init_postgres.sql"]
-    handoff: product-upgrade-planner
+    handoff: iris-product-upgrade-planner
   - id: REC-UX-001
     category: ux
     priority: high
@@ -76,7 +76,7 @@ items:
     title: 对话页未与结构化口语练习打通
     tags: [speaking, chat]
     paths: ["web/src/app/chat/page.tsx", "tutor/api/routes/chat.py"]
-    handoff: product-upgrade-planner
+    handoff: iris-product-upgrade-planner
   - id: REC-PERF-001
     category: performance
     priority: medium
@@ -84,7 +84,7 @@ items:
     title: 出题同步阻塞请求线程
     tags: [llm, latency]
     paths: ["tutor/api/routes/practice.py", "tutor/graph/practice_graph.py"]
-    handoff: product-upgrade-planner
+    handoff: iris-product-upgrade-planner
   - id: REC-ARCH-002
     category: architecture
     priority: medium
@@ -92,7 +92,7 @@ items:
     title: 统计仅暴露 grammar 能力分
     tags: [ability, stats]
     paths: ["tutor/api/routes/stats.py", "tutor/ability.py"]
-    handoff: product-upgrade-planner
+    handoff: iris-product-upgrade-planner
   - id: REC-ENG-001
     category: engineering
     priority: low
@@ -135,7 +135,7 @@ items:
 - **建议**: `PracticeStartRequest` 增加 `skill`；路由按 skill 取插件；`build_practice_graph` 已支持 skill 参数，需 API 层透传。
 - **收益**: 插件体系可扩展，不必改核心图即可上新题型。
 - **关联**: `tutor/api/routes/practice.py`, `tutor/api/deps.py`
-- **可交给**: product-upgrade-planner
+- **可交给**: iris-product-upgrade-planner
 
 ## REC-FEAT-002 · Skill 枚举已预留听说读写但无插件实现
 
@@ -146,7 +146,7 @@ items:
 - **建议**: 按 `grammar.py` 模式新增 `reading.py`（篇章+选择）、`listening.py`（音频 URL + 题）；写作可先 LLM 批改插件；口语除 chat 外增加结构化跟读/复述题型。
 - **收益**: 对齐「听说读写」产品目标，复用同一 engine/Store/SRS。
 - **关联**: `tutor/contracts.py`, `tutor/plugins/`
-- **可交给**: product-upgrade-planner
+- **可交给**: iris-product-upgrade-planner
 
 ## REC-FEAT-003 · 无题库检索 API 与前端入口
 
@@ -157,7 +157,7 @@ items:
 - **建议**: Store 增加分页查询（skill、concept_code、keyword 前缀/ILIKE）；API `GET /api/items`；前端「题库」页支持按题型、考点标签筛选。
 - **收益**: 满足用户按语法/题型回顾与专项练习，支撑错题关联与教师场景。
 - **关联**: `tutor/store_pg.py`, `scripts/init_postgres.sql`, `web/src/`
-- **可交给**: product-upgrade-planner
+- **可交给**: iris-product-upgrade-planner
 
 ## REC-ARCH-001 · Retriever/pgvector 仅预留未落地
 
@@ -168,7 +168,7 @@ items:
 - **建议**: V2.1 增加 `embedding vector` 列 + `PgRetriever`；V2.0 先用 SQL 筛选 + `search_text` ILIKE 满足结构化检索。
 - **收益**: 先快后准：结构化筛选立即可用，语义检索后续增强。
 - **关联**: `tutor/interfaces.py`, `scripts/init_postgres.sql`
-- **可交给**: product-upgrade-planner
+- **可交给**: iris-product-upgrade-planner
 
 ## REC-UX-001 · 练习页与导航未体现多能力维度
 
@@ -201,7 +201,7 @@ items:
 - **建议**: 增加 SpeakingPlugin（跟读评分 ASR 或自评+LLM）或把 chat 会话中的纠错写入 errors 表统一复习。
 - **收益**: 「说」进入可度量、可复习闭环，而非仅聊天。
 - **关联**: `web/src/app/chat/page.tsx`, `tutor/api/routes/chat.py`
-- **可交给**: product-upgrade-planner
+- **可交给**: iris-product-upgrade-planner
 
 ## REC-PERF-001 · 出题同步阻塞请求线程
 
@@ -212,7 +212,7 @@ items:
 - **建议**: 异步 job + 前端进度；或多题批量预生成缓存。
 - **收益**: 多 skill 后等待更长，检索/选题需与异步出题协同。
 - **关联**: `tutor/api/routes/practice.py`
-- **可交给**: product-upgrade-planner
+- **可交给**: iris-product-upgrade-planner
 
 ## REC-ARCH-002 · 统计仅暴露 grammar 能力分
 
@@ -223,7 +223,7 @@ items:
 - **建议**: `StatsOut` 扩展四维 ability；Elo 按 skill 更新（已有 `AbilityModel` 按 skill 设计）。
 - **收益**: 用户看见「听说读写」各自进步，驱动专项练习。
 - **关联**: `tutor/api/routes/stats.py`, `web/src/app/stats/page.tsx`
-- **可交给**: product-upgrade-planner
+- **可交给**: iris-product-upgrade-planner
 
 ## REC-ENG-001 · items 表无全文/向量检索索引策略文档
 

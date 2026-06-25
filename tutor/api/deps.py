@@ -1,6 +1,7 @@
 """FastAPI 依赖注入。"""
 from __future__ import annotations
 
+import os
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, status
@@ -44,7 +45,12 @@ def get_scheduler() -> LeitnerScheduler:
 def get_llm() -> MiniMaxLLM:
     global _llm
     if _llm is None:
-        _llm = MiniMaxLLM()
+        mock = os.environ.get("TUTOR_MOCK_LLM", "")
+        if mock.lower() in ("1", "true", "yes") or os.environ.get("TUTOR_USE_LLM") == "0":
+            from ..mock_llm import MockLLM
+            _llm = MockLLM()  # type: ignore[assignment]
+        else:
+            _llm = MiniMaxLLM()
     return _llm
 
 

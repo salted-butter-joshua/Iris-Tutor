@@ -55,7 +55,7 @@ summary:
 - **建议**: 作答提交后在 `GradeOut` / 反馈区返回 `transcript`（及可选逐句时间戳）；练习进行中仍隐藏。支持「展开原文」折叠块 + 「再听一遍」联动。
 - **收益**: 兼顾防作弊与学习需求，解决「只能听、看不懂」痛点。
 - **关联**: `tutor/api/routes/practice.py`, `web/src/components/FeedbackPanel.tsx`, `docs/listening.md`
-- **可交给**: product-upgrade-planner
+- **可交给**: iris-product-upgrade-planner
 
 ## REC-FEAT-011 · 写作练习未计入统计且历史难回溯
 
@@ -66,7 +66,7 @@ summary:
 - **建议**: 统计增加 `subjective_answered` / `writing_avg_score`；题库与新增「写作本」列表展示 attempt.answer + score + comment；attempt 表已存 answer，主要补查询 API 与前端。
 - **收益**: 写作闭环可回顾、可复习，与语法/阅读体验对齐。
 - **关联**: `tutor/engine.py`, `tutor/store_pg.py`, `web/src/app/library/page.tsx`
-- **可交给**: product-upgrade-planner
+- **可交给**: iris-product-upgrade-planner
 
 ## REC-FEAT-012 · 无词汇学习与查词能力
 
@@ -77,7 +77,7 @@ summary:
 - **建议**: 新增词汇子系统：查词（词典 API 或 LLM 释义缓存）、生词本、SRS 复习（复用 Leitner）、从阅读/听力/写作一键收藏；Hub 增加「词汇」入口或嵌入各题型「点词查义」。
 - **收益**: 打通「看不懂/听不懂词」的根因，显著提升留存与学习效果。
 - **关联**: 全新 `tutor/vocab/`、`web/src/app/vocabulary/`
-- **可交给**: product-upgrade-planner
+- **可交给**: iris-product-upgrade-planner
 
 ## REC-FEAT-013 · 「说」缺 TTS 引导与麦克风 ASR
 
@@ -88,7 +88,7 @@ summary:
 - **建议**: 新增 `/practice/speaking` 或增强 chat：流程为 **TTS 播题/情景 → 用户按住说话 → STT 转写（可选显示中文对照）→ 送入现有 Teacher 对话链**。STT/TTS 走 Provider 抽象（MiniMax / Whisper / 浏览器 Web Speech 降级）。
 - **收益**: 「说」从打字聊天升级为真实口语练习入口。
 - **关联**: `web/src/app/chat/page.tsx`, `tutor/teacher.py`, `tutor/tts/`
-- **可交给**: product-upgrade-planner
+- **可交给**: iris-product-upgrade-planner
 
 ## REC-FEAT-014 · 无发音标准度专项练习
 
@@ -99,7 +99,7 @@ summary:
 - **建议**: 新增「发音练习」模块：用户朗读给定句/词 → ASR+对齐（如 Azure Pronunciation Assessment / SpeechSuper / 自研 WER+音素）→ 词/句级红绿标记 + TTS 标准音 + 跟读回放对比。与 `/chat` 分离，避免混淆。
 - **收益**: 满足「练标准度、带读矫正」的明确需求；对标 ELSA / 流利说发音课。
 - **关联**: 新 `SpeakingPlugin` 或 `PronunciationPlugin`
-- **可交给**: product-upgrade-planner
+- **可交给**: iris-product-upgrade-planner
 
 ## REC-UX-010 · 阅读/听力材料生词无法即点即查
 
@@ -121,7 +121,7 @@ summary:
 - **建议**: 批改 JSON 增加 `key_words[]`（词、释义、例句）；反馈区可展开查词；可一键加入生词本。
 - **收益**: 写作同时积累词汇，符合「重点单词查询」诉求。
 - **关联**: `tutor/plugins/writing.py`, `FeedbackPanel.tsx`
-- **可交给**: product-upgrade-planner
+- **可交给**: iris-product-upgrade-planner
 
 ## REC-ARCH-010 · 无 Word/Vocabulary 领域模型
 
@@ -198,7 +198,7 @@ summary:
 - **建议**: 短期改文案为「文字对话」直至口语 MVP 上线；或尽快交付 REC-FEAT-013。
 - **收益**: 避免期望落差导致差评。
 - **关联**: `web/src/lib/skills.ts`
-- **可交给**: product-upgrade-planner
+- **可交给**: iris-product-upgrade-planner
 
 ---
 

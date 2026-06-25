@@ -1,8 +1,8 @@
 ---
-name: product-upgrade-planner
+name: iris-product-upgrade-planner
 description: >-
   产品升级策划：洞察用户心理需求，提炼转述用户与技术输入，结合市场调研输出
-  产品定位与软件升级说明（功能/优化/路线图）。消费 software-product-reviewer
+  产品定位与软件升级说明（功能/优化/路线图）。消费 iris-software-product-reviewer
   的 REC 文档与用户自述不足，产出可追溯、可检索的 UPGRADE 规格。Use when
   writing product upgrade specs, product positioning reports, roadmap from user feedback
   and code review, or synthesizing REV/REC into actionable release plans.
@@ -15,7 +15,7 @@ description: >-
 ## 何时使用
 
 - 用户描述产品不足、提出个人需求，需要**升级说明 / 产品定位报告**
-- 已有 `software-product-reviewer` 产出的 `REV-*` / `REC-*`，需要**升版为面向决策与开发的规格**
+- 已有 `iris-software-product-reviewer` 产出的 `REV-*` / `REC-*`，需要**升版为面向决策与开发的规格**
 - 规划 V2/V3 功能优先级、定位调整、市场机会判断
 - **默认只写文档，不直接改代码**（除非用户指定「按 UPG-FEAT-001 实施」）
 
@@ -24,11 +24,11 @@ description: >-
 | 来源 | 必填 | 说明 |
 |------|------|------|
 | 用户自述 | 是 | 不满、期望、使用场景、身份（学生/教师/企业） |
-| `software-product-reviewer` | 推荐 | `docs/reviews/REV-*.md` 或对话中的 REC 列表 |
+| `iris-software-product-reviewer` | 推荐 | `docs/reviews/REV-*.md` 或对话中的 REC 列表 |
 | 技术文档 | 推荐 | README、架构说明、API 文档 |
 | 市场调研 | 可选 | WebSearch 竞品/趋势；无网络时用先验 + 标注「待验证」 |
 
-若缺少 REV 文档：先提示运行 `@software-product-reviewer`，或基于用户描述 + 代码快速补最小 REC 引用。
+若缺少 REV 文档：先提示运行 `@iris-software-product-reviewer`，或基于用户描述 + 代码快速补最小 REC 引用。
 
 ---
 
@@ -193,13 +193,13 @@ summary:
 
 | 上游 | 动作 |
 |------|------|
-| `software-product-reviewer` | 读取 `REV-*` / `REC-*` 作为技术侧输入 |
+| `iris-software-product-reviewer` | 读取 `REV-*` / `REC-*` 作为技术侧输入 |
 | `iris-ui-designer` | UI/品牌类 UPG-FEAT 标注 handoff |
 | 开发任务 | 「Implement UPG-FEAT-001」 |
 
 | 下游 | 动作 |
 |------|------|
-| `product-iteration-orchestrator` | 作为 Phase 2 输入；ITER 追溯矩阵引用 UPG |
+| `iris-product-iteration-orchestrator` | 作为 Phase 2 输入；ITER 追溯矩阵引用 UPG |
 | 实施完成后 | 回写 UPGRADE 文档 status；同步更新 REV 中 REC status |
 
 ---

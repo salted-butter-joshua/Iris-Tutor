@@ -1,6 +1,6 @@
 # 建议文档 Schema
 
-供 `software-product-reviewer` 产出、其他 skill / 脚本解析。
+供 `iris-software-product-reviewer` 产出、其他 skill / 脚本解析。
 
 ## 1. 文档级 YAML（文首 fenced block）
 

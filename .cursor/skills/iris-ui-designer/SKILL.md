@@ -15,7 +15,7 @@ description: >-
 - 新建页面、改版界面、设计组件库
 - 用户要求「美观」「生产级」「有吸引力」
 - V1+ Web 应用的前端设计与实现
-- `product-iteration-orchestrator` Phase 3 调用；输入为 `UPG-FEAT-*`，产出 `DES-*` 写入 `docs/design/`
+- `iris-product-iteration-orchestrator` Phase 3 调用；输入为 `UPG-FEAT-*`，产出 `DES-*` 写入 `docs/design/`
 
 ## 工作流（必须按顺序）
 

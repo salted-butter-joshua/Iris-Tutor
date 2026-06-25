@@ -1,6 +1,6 @@
 # 升级说明 Schema
 
-供 `product-upgrade-planner` 产出；与 `software-product-reviewer` 的 REC 体系衔接。
+供 `iris-product-upgrade-planner` 产出；与 `iris-software-product-reviewer` 的 REC 体系衔接。
 
 ## 1. 文档级 YAML
 
@@ -100,7 +100,7 @@ rg "追溯矩阵" docs/upgrades/ -A20
 
 ```
 用户反馈 + 代码库
-    → @software-product-reviewer  →  docs/reviews/REV-*.md
-    → @product-upgrade-planner    →  docs/upgrades/UPG-*.md
+    → @iris-software-product-reviewer  →  docs/reviews/REV-*.md
+    → @iris-product-upgrade-planner    →  docs/upgrades/UPG-*.md
     → @iris-ui-designer / 开发    →  按 UPG-ID 实施
 ```

@@ -29,6 +29,7 @@
   <a href="#-技术栈">技术栈</a> ·
   <a href="#-快速开始">快速开始</a> ·
   <a href="#-界面预览">界面</a> ·
+  <a href="#-cursor-agent-skills产品迭代工作链">Skills</a> ·
   <a href="#-路线图">路线图</a>
 </p>
 
@@ -57,10 +58,10 @@ Iris 走另一条路:
 <tr>
 <td width="50%" valign="top">
 
-### 四技能 + 口语 + 听写
+### 四技能 + 口语 + 发音
 
-- **听** 真实人声合成 (Kokoro 82M)，可重听、慢速、字幕开关
-- **说** 跟 Iris 自由对话，自然纠错 (recast) + 中文讲解
+- **听** 单题 / 题组 / 听写 / 泛听；内置 TED 语料 + 自定义上传；Kokoro 人声、慢速、字幕
+- **说** 场景口语练习 + 与 Iris 自由对话，自然纠错 (recast)
 - **读** 篇章理解 + 关键词追问
 - **写** 自由写作 + LLM rubric 评分 + 词级修改建议
 - **语法** 选择题精练，难度跟句法梯度走 (B1 → C1+)
@@ -69,14 +70,15 @@ Iris 走另一条路:
 </td>
 <td width="50%" valign="top">
 
-### 自适应 + 复习 + 题库
+### 发现 · 词汇 · 自适应闭环
 
+- **Discover** 周榜推荐、难度筛选、分页刷新；无数据时不占位展示
+- **公共词库** 四级 / 六级 / 考研 / NGSL / AWL 等成套导入；生词本 + 间隔复习
 - **Elo 能力模型** 每答一题都在调整难度
 - **Leitner 间隔复习** 错题进盒、记得升、忘了归零
 - **题库检索** 按 Skill / 概念 / 关键词翻历史题
-- **学习统计** 累计、正确率、五技能能力雷达
-- **生词本** 划词建词、定时复习
-- **设置中心** 麦克风状态诊断、隐私偏好
+- **学习统计** 累计、正确率、多技能能力雷达
+- **设置中心** 麦克风诊断、隐私与转述偏好
 
 </td>
 </tr>
@@ -103,19 +105,34 @@ flowchart TB
 
     User(["👤 学习者<br/>Browser"]):::ui
 
-    subgraph Frontend["Next.js · React · TypeScript · Tailwind"]
-        direction LR
-        Hub["练习 Hub"]:::ui
-        Player["AudioPlayer<br/>Web Speech fallback"]:::ui
-        Mic["MediaRecorder<br/>+ 浏览器 STT"]:::ui
+    subgraph Frontend["Next.js 14 · App Router · Tailwind"]
+        direction TB
+        subgraph Pages["主要页面"]
+            direction LR
+            Hub["练习 Hub<br/>语法·听·说·读·写·发音"]:::ui
+            Discover["发现<br/>周榜·筛选"]:::ui
+            VocabUI["词汇<br/>公共词库·生词本"]:::ui
+            Library["题库检索"]:::ui
+            ReviewUI["错题复习"]:::ui
+            ChatUI["对话"]:::ui
+            StatsUI["统计"]:::ui
+        end
+        subgraph Client["客户端能力"]
+            direction LR
+            Player["AudioPlayer<br/>Kokoro / Web Speech"]:::ui
+            Mic["MediaRecorder<br/>口语·听写·发音"]:::ui
+        end
     end
 
-    subgraph API["FastAPI · LangGraph 编排"]
+    subgraph API["FastAPI · 业务编排"]
         direction TB
-        Routes["REST<br/>/practice · /review · /chat · /speech"]:::api
+        Routes["REST API<br/>auth · practice · discover · vocabulary<br/>items · review · chat · speech · listening · stats"]:::api
         Graph["LangGraph 状态机<br/>plan → generate → grade"]:::api
-        Engine["engine.py<br/>SRS · Elo · 错题本"]:::api
+        Engine["engine.py<br/>Elo · Leitner SRS · attempts"]:::api
         Plugins["ActivityPlugin<br/>Grammar · Reading · Listening · Writing"]:::api
+        Discovery["discovery/<br/>周榜·内置候选·投票"]:::api
+        VocabSvc["vocab/<br/>查词·词库·间隔复习"]:::api
+        Teacher["teacher.py<br/>对话纠错 recast"]:::api
     end
 
     subgraph LLMLayer["LLM"]
@@ -124,28 +141,39 @@ flowchart TB
     end
 
     subgraph SpeechLayer["语音"]
-        TTS["Kokoro 82M<br/>本地 TTS"]:::speech
-        STT["faster-whisper<br/>本地 STT"]:::speech
-        Pron["Pronunciation Scoring<br/>Heuristic / Echoic"]:::speech
+        TTS["Kokoro 82M · TTS"]:::speech
+        STT["faster-whisper · STT"]:::speech
+        Pron["发音评分<br/>Heuristic / Echoic"]:::speech
     end
 
-    subgraph Data["数据"]
-        PG[("Postgres 16<br/>+ pgvector")]:::store
+    subgraph Data["数据与对象存储"]
+        PG[("Postgres / SQLite<br/>+ pgvector")]:::store
         Redis[("Redis 7")]:::store
-        MinIO[("MinIO<br/>audio objects")]:::store
+        MinIO[("MinIO / 本地 media<br/>音频对象")]:::store
+        Decks[("内置 data/<br/>词库·Discover 语料")]:::store
     end
 
     User -->|HTTPS| Frontend
-    Frontend <-->|REST + SSE| Routes
-    Routes --> Graph --> Plugins --> Engine
-    Plugins --> Provider --> MiniMax
-    Plugins --> TTS
+    Frontend <-->|REST · JWT| Routes
+    Routes --> Graph
+    Graph --> Plugins --> Engine
+    Routes --> Discovery
+    Routes --> VocabSvc
+    Routes --> Teacher
     Routes --> STT
-    Routes --> Pron --> STT
+    Routes --> Pron
+    Plugins --> Provider --> MiniMax
+    Teacher --> Provider
+    Plugins --> TTS
+    Routes --> TTS
+    Pron --> STT
     Engine --> PG
     Engine --> Redis
+    Discovery --> PG
+    VocabSvc --> PG
+    VocabSvc --> Decks
     TTS --> MinIO
-    User -.->|<audio>| MinIO
+    User -.->|播放音频| MinIO
 ```
 
 **几条贯穿全栈的设计铁律:**
@@ -224,56 +252,70 @@ python -m tutor.cli chat
 
 <table>
 <tr>
-<td><img src="docs/assets/screenshots/hub.png" alt="练习 Hub"/></td>
-<td><img src="docs/assets/screenshots/practice-grammar.png" alt="语法练习"/></td>
+<td><img src="docs/assets/screenshots/practice-grammar.png" alt="语法练习" width="410"/></td>
+<td><img src="docs/assets/screenshots/practice-listening.png" alt="听力" width="410"/></td>
 </tr>
 <tr>
-<td align="center"><sub><b>练习 Hub</b> · 五技能卡片流</sub></td>
 <td align="center"><sub><b>语法</b> · 选择题 + 即时解析</sub></td>
+<td align="center"><sub><b>听力</b> · 语料库 · 单题 / 题组 / 听写 / 泛听</sub></td>
 </tr>
 <tr>
-<td><img src="docs/assets/screenshots/practice-listening.png" alt="听力"/></td>
-<td><img src="docs/assets/screenshots/practice-writing.png" alt="写作"/></td>
+<td><img src="docs/assets/screenshots/practice-reading.png" alt="阅读" width="410"/></td>
+<td><img src="docs/assets/screenshots/practice-writing.png" alt="写作" width="410"/></td>
 </tr>
 <tr>
-<td align="center"><sub><b>听力</b> · 真人音色 · 慢速 / 重听 / 字幕开关</sub></td>
+<td align="center"><sub><b>阅读</b> · 篇章理解 + 词义追问</sub></td>
 <td align="center"><sub><b>写作</b> · rubric 评分 + 词级修改建议</sub></td>
 </tr>
 <tr>
-<td><img src="docs/assets/screenshots/practice-reading.png" alt="阅读"/></td>
-<td><img src="docs/assets/screenshots/chat.png" alt="对话"/></td>
+<td><img src="docs/assets/screenshots/practice-speaking.png" alt="口语" width="410"/></td>
+<td><img src="docs/assets/screenshots/practice-pronunciation.png" alt="发音" width="410"/></td>
 </tr>
 <tr>
-<td align="center"><sub><b>阅读</b> · 篇章 + 词义追问</sub></td>
-<td align="center"><sub><b>对话</b> · 自然纠错 (recast) + 中文讲解</sub></td>
+<td align="center"><sub><b>口语</b> · 场景对话 · 语音识别</sub></td>
+<td align="center"><sub><b>发音</b> · 跟读评分 · 词级对齐高亮</sub></td>
 </tr>
 <tr>
-<td><img src="docs/assets/screenshots/review.png" alt="复习"/></td>
-<td><img src="docs/assets/screenshots/stats.png" alt="统计"/></td>
+<td><img src="docs/assets/screenshots/discover.png" alt="发现" width="410"/></td>
+<td><img src="docs/assets/screenshots/vocabulary.png" alt="词汇" width="410"/></td>
 </tr>
 <tr>
-<td align="center"><sub><b>复习</b> · Leitner 闪卡到期错题</sub></td>
-<td align="center"><sub><b>统计</b> · 五技能能力 + 正确率</sub></td>
+<td align="center"><sub><b>发现</b> · 周榜推荐 · 难度筛选 · 分页</sub></td>
+<td align="center"><sub><b>词汇</b> · 公共词库导入 · 生词本 · 复习</sub></td>
+</tr>
+<tr>
+<td><img src="docs/assets/screenshots/library.png" alt="题库" width="410"/></td>
+<td><img src="docs/assets/screenshots/review.png" alt="复习" width="410"/></td>
+</tr>
+<tr>
+<td align="center"><sub><b>题库</b> · 按 Skill / 概念 / 关键词检索</sub></td>
+<td align="center"><sub><b>复习</b> · Leitner 间隔 · 错题回炉</sub></td>
+</tr>
+<tr>
+<td><img src="docs/assets/screenshots/chat.png" alt="对话" width="410"/></td>
+<td><img src="docs/assets/screenshots/stats.png" alt="统计" width="410"/></td>
+</tr>
+<tr>
+<td align="center"><sub><b>对话</b> · 与 Iris 自由聊天 · 自然纠错</sub></td>
+<td align="center"><sub><b>统计</b> · 多技能能力 + 正确率趋势</sub></td>
 </tr>
 </table>
 
 <details>
-<summary>查看更多 · 题库 / 登录</summary>
+<summary>查看更多 · 登录 / 设置</summary>
 
 <table>
 <tr>
-<td><img src="docs/assets/screenshots/library.png" alt="题库"/></td>
-<td><img src="docs/assets/screenshots/login.png" alt="登录"/></td>
+<td><img src="docs/assets/screenshots/login.png" alt="登录" width="410"/></td>
+<td><img src="docs/assets/screenshots/settings.png" alt="设置" width="410"/></td>
 </tr>
 <tr>
-<td align="center"><sub><b>题库</b> · 按 Skill / 概念 / 关键词检索</sub></td>
 <td align="center"><sub><b>登录 / 注册</b> · 单账号即开即用</sub></td>
+<td align="center"><sub><b>设置</b> · 转述开关 · 麦克风权限诊断</sub></td>
 </tr>
 </table>
 
 </details>
-
-> 所有截图统一 1280×800 视口 · 2× DPI · `npm run screenshots` 一键重生成。
 
 ---
 
@@ -334,6 +376,52 @@ cd web && npm run screenshots         # 重生成 docs/assets/screenshots/
 
 ---
 
+## 🔗 Cursor Agent Skills（产品迭代工作链）
+
+本仓库在 [`.cursor/skills/`](.cursor/skills/) 提供一组 **Iris 前缀** 的 Cursor Agent Skill，用于把「用户反馈 → 技术评审 → 升级规格 → UI 设计 → 人工批准 → 开发」串成可追溯文档链。**默认只产出文档，不自动改代码**；实施需在 `ITER-*` 评审包批准后，按 `UPG-*` / `DES-*` 分任务执行。
+
+**注意：不采用Multi-Agent架构，避免主线任务丢失和角色边界限定。**
+
+### Skill 一览
+
+| Skill | 目录 | 职责 | 产出 |
+|-------|------|------|------|
+| **iris-software-product-reviewer** | `.cursor/skills/iris-software-product-reviewer/` | 代码与产品多维评审 | `REV-*`、`REC-*` → `docs/reviews/` |
+| **iris-product-upgrade-planner** | `.cursor/skills/iris-product-upgrade-planner/` | 用户诉求 + REC 合成升级规格 | `UPG-*`、`REQ-*` → `docs/upgrades/` |
+| **iris-ui-designer** | `.cursor/skills/iris-ui-designer/` | UI/UX 设计简报（Iris 品牌） | `DES-*` → `docs/design/` |
+| **iris-product-iteration-orchestrator** | `.cursor/skills/iris-product-iteration-orchestrator/` | 编排以上三阶段并汇总人工评审包 | `ITER-*` → `docs/iterations/` |
+
+### 工作流
+
+```
+用户输入（体验 + 需求）
+    ↓
+@iris-product-iteration-orchestrator   ← 推荐：一键跑全流程
+    ├─ Phase 1  @iris-software-product-reviewer  →  REV / REC
+    ├─ Phase 2  @iris-product-upgrade-planner     →  UPG / REQ
+    ├─ Phase 3  @iris-ui-designer                 →  DES（UI 类 UPG 条目）
+    └─ Phase 4  汇总 ITER 人工评审包 → 停步，待批准
+    ↓
+人工批准 ITER 后 →  Implement UPG-FEAT-001 等开发任务
+```
+
+也可单独调用某一 skill，例如只做代码评审（`@iris-software-product-reviewer`）或只写升级说明（`@iris-product-upgrade-planner`，建议已有 `REV-*`）。
+
+### 调用示例
+
+```
+@iris-product-iteration-orchestrator
+
+【体验】练习启动慢，像卡死
+【需求】更像 Iris 学姐聊天，增加学习 streak
+【约束】V2 先做 Web
+请跑完整迭代流程，输出人工评审包，不要写代码
+```
+
+追溯关系：`REQ` → `REC` → `UPG` → `DES` → `ITER`；各 skill 的 schema 见对应目录下的 `output-schema.md`。
+
+---
+
 ## 🤝 贡献
 
 PR 与 Issue 都欢迎。在大改之前请读一下 [`CONTRIBUTING.md`](CONTRIBUTING.md) 里的"设计铁律" —— 这些约束让代码可演进而不腐化。
@@ -351,6 +439,7 @@ PR 与 Issue 都欢迎。在大改之前请读一下 [`CONTRIBUTING.md`](CONTRIB
 | HTTPS 与证书 | [`docs/https.md`](docs/https.md) |
 | 听力 TTS 接入 | [`docs/listening.md`](docs/listening.md) |
 | 迭代评审包 (REV/UPG/DES/ITER) | [`docs/iterations/`](docs/iterations/) |
+| Cursor Agent Skills 定义 | [`.cursor/skills/`](.cursor/skills/) |
 
 ---
 

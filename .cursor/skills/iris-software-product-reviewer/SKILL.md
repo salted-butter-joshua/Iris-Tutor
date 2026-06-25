@@ -1,5 +1,5 @@
 ---
-name: software-product-reviewer
+name: iris-software-product-reviewer
 description: >-
   软件产品与代码评审顾问：基于现有代码与架构给出不足、优化点、功能增量及
   升级建议（功能/性能/鲁棒性/安全/品牌与体验）。产出带 ID 的可追溯建议文档，
@@ -147,8 +147,8 @@ summary:
 | 场景 | 动作 |
 |------|------|
 | UI/UX 类 REC | 引用 `REC-UX-*` / `REC-BRAND-*`，交给 `iris-ui-designer` |
-| 升级规格 | 交给 `product-upgrade-planner` 合成 `UPG-*` 文档 |
-| 端到端迭代 | 交给 `product-iteration-orchestrator` 串联至 ITER 评审包 |
+| 升级规格 | 交给 `iris-product-upgrade-planner` 合成 `UPG-*` 文档 |
+| 端到端迭代 | 交给 `iris-product-iteration-orchestrator` 串联至 ITER 评审包 |
 | 实施某条建议 | 用户指定 ID；只改该条 scope，并在文档中更新 status |
 | 自动化后续 | 其他 skill 读取 YAML 摘要 + `## REC-*` 章节 |
 

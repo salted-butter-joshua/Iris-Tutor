@@ -1,6 +1,6 @@
 # Pipeline Phases
 
-## Phase 1 检查点（software-product-reviewer）
+## Phase 1 检查点（iris-software-product-reviewer）
 
 完成标准：
 - [ ] `docs/reviews/REV-*.md` 存在
@@ -11,7 +11,7 @@
 
 ---
 
-## Phase 2 检查点（product-upgrade-planner）
+## Phase 2 检查点（iris-product-upgrade-planner）
 
 完成标准：
 - [ ] `docs/upgrades/UPG-*.md` 存在
