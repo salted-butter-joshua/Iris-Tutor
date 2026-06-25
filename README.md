@@ -235,6 +235,21 @@ cd web && npm install && npm run dev
 
 API 文档: http://localhost:8000/docs · 前端: http://localhost:3000
 
+### 麦克风与 HTTPS（口语 / 发音 / 听写）
+
+浏览器规定：**麦克风**（`getUserMedia`）只能在**安全上下文**里用，即 **`https://`** 或 **`http://localhost` / `127.0.0.1`**。
+
+| 访问地址 | 麦克风 | 说明 |
+|----------|--------|------|
+| `https://你的域名或IP` | ✅ | 局域网 / 公网部署推荐，见 [`docs/https.md`](docs/https.md) |
+| `http://localhost:3000` | ✅ | 本机 `npm run dev` 开发 |
+| `http://192.168.x.x:3000` | ❌ | Edge / Chrome 会禁用麦克风，页面会提示「需 HTTPS」 |
+
+**受影响的模块**：口语练习、发音实验室、听力听写（需录音）、设置页麦克风诊断。  
+**不强制 HTTPS 的模块**：语法 / 阅读 / 写作、Discover、词汇、题库、复习、**文字对话**（`/chat` 纯打字）、听力播放（TTS 放音一般可用）。
+
+若在局域网用 Docker 访问，请走 **Caddy 443**（`scripts/deploy.sh` 会自动配 HTTPS），不要直接用 `http://IP:3000` 练口语。自签证书首次需在浏览器点「继续访问」，或安装 `deploy/caddy/iris-local-ca.crt`。
+
 ### 选项 C — 命令行 (CLI 调试)
 
 ```bash
